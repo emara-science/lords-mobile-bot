@@ -170,9 +170,9 @@ void ProcessConnection(Connection *c)
 			s->packet_type = read_u16(s->buffer + s->parse_pos + 2);
 			
 			if (s->packet_size < 4 || s->packet_size > BUFFER_SIZE) {
-				s->parse_pos += 4;
-				continue;
-			}
+                LOGE("Invalid packet length: %u\\n", s->packet_size);
+                return;
+            }
 			
 			if (s->read_pos - s->parse_pos < s->packet_size) {
 				break;
