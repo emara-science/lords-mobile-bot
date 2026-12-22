@@ -2280,7 +2280,8 @@ void RecvAllianceGiftInfo(Connection *c, const uint8_t *data, uint16_t size)
         !packet_reader_read_u8(&reader, &gift_count))
         return;
 
-    if ((size_t)gift_count > packet_reader_remaining(&reader) / gift_record_size)
+    if (state > EMS_BeginAndEnd ||
+        (size_t)gift_count > packet_reader_remaining(&reader) / gift_record_size)
         return;
 
     if (state == EMS_Begin || state == EMS_BeginAndEnd) {
@@ -2295,9 +2296,10 @@ void RecvAllianceGiftInfo(Connection *c, const uint8_t *data, uint16_t size)
 
     for (uint16_t i = 0; i < gift_count; ++i) {
         AllianceGift gift = {0};
+        uint64_t receive_time;
         if (!packet_reader_read_u32(&reader, &gift.sn) ||
             !packet_reader_read_u8(&reader, &gift.status) ||
-            !packet_reader_read_u64(&reader, (uint64_t *)&gift.rcv_time) ||
+            !packet_reader_read_u64(&reader, &receive_time) ||
             !packet_reader_read_u16(&reader, &gift.box_item_id) ||
             !packet_reader_read_u16(&reader, &gift.item_id) ||
             !packet_reader_read_u16(&reader, &gift.num) ||
@@ -2305,6 +2307,7 @@ void RecvAllianceGiftInfo(Connection *c, const uint8_t *data, uint16_t size)
             !packet_reader_read_bytes(&reader, gift.player, sizeof(gift.player)))
             return;
 
+        gift.rcv_time = (int64_t)receive_time;
         c->alliance.gifts[c->alliance.gift_offset++] = gift;
         if (gift.status == 0)
             c->alliance.unopened_gift_count++;
