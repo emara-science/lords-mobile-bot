@@ -2882,33 +2882,33 @@ void RecvArmyGroupInfoLog(Connection *c) {
 	
 }
 
-void RecvArmyGroupInfo(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	for (int index = 0; index < 4; index++) {
-		c->troop.infantry[index] = read_u32(data + offset); offset += 4;
-		c->troop.total += c->troop.infantry[index];
-	}
-	
-	for (int index = 0; index < 4; index++) {
-		c->troop.ranged[index] = read_u32(data + offset); offset += 4;
-		c->troop.total += c->troop.ranged[index];
-	}
-	
-	for (int index = 0; index < 4; index++) {
-		c->troop.cavalry[index] = read_u32(data + offset); offset += 4;
-		c->troop.total += c->troop.cavalry[index];
-	}
-	
-	for (int index = 0; index < 4; index++) {
-		c->troop.siege[index] = read_u32(data + offset); offset += 4;
-		c->troop.total += c->troop.siege[index];
-	}
-	
-	c->troop.loaded = true;
-	
-	// RecvArmyGroupInfoLog(c);
-	return;
+void RecvArmyGroupInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader r;
+    uint32_t parsed[16];
+    uint64_t total = 0;
+
+    if (c == NULL || data == NULL || size < sizeof(parsed))
+        return;
+
+    packet_reader_init(&r, data, size);
+    for (size_t i = 0; i < 16; ++i) {
+        if (!packet_reader_read_u32(&r, &parsed[i]))
+            return;
+        total += parsed[i];
+    }
+
+    if (total > UINT32_MAX)
+        return;
+
+    /* Commit only after the complete fixed-size troop block is validated. */
+    for (size_t i = 0; i < 4; ++i) c->troop.infantry[i] = parsed[i];
+    for (size_t i = 0; i < 4; ++i) c->troop.ranged[i] = parsed[4 + i];
+    for (size_t i = 0; i < 4; ++i) c->troop.cavalry[i] = parsed[8 + i];
+    for (size_t i = 0; i < 4; ++i) c->troop.siege[i] = parsed[12 + i];
+
+    c->troop.total = (uint32_t)total;
+    c->troop.loaded = true;
 }
 
 static const uint32_t troop_might[4] = {
@@ -3111,56 +3111,56 @@ void DarknestRallyTick(Connection *c)
 }
 
 
-void RecvRallyCountData(Connection *c, const uint8_t *data)
+void RecvRallyCountData(Connection *c, const uint8_t *data, uint16_t size)
 {
-	uint16_t offset = 0;
-	
-	// ally_rally_count: number of rallies opened by our alliance (e.g., darknest, fort, wonder, turf attacks).
-	c->rally_status.active_rally_count = read_u32(data + offset);
-	offset += 4;
-	
-	// enemy_rally_count: number of rallies opened against our alliance by enemy (targeting fort, wonder, turf, etc.).
-	c->rally_status.being_rally_count = read_u32(data + offset);
-	offset += 4;
-	
-	printf("ActiveRally: %u\n", c->rally_status.active_rally_count);
-	printf("BeingRally: %u\n",  c->rally_status.being_rally_count);
-	
-	// No active or incoming rallies.
-	if (c->rally_status.active_rally_count == 0 && c->rally_status.being_rally_count == 0) {
-		return;
-	}
-	
-	// RequestRallyDetail(c, 0, 0);
-	// printf("RequestWarHallListDetail\n");
-	
-	// Fetch All rallies 
-	// RequestRallyList(c);
-	return;
+    PacketReader r;
+    uint32_t active_count, incoming_count;
+
+    if (c == NULL || data == NULL || size < 8)
+        return;
+
+    packet_reader_init(&r, data, size);
+    if (!packet_reader_read_u32(&r, &active_count) ||
+        !packet_reader_read_u32(&r, &incoming_count))
+        return;
+
+    c->rally_status.active_rally_count = active_count;
+    c->rally_status.being_rally_count = incoming_count;
+
+    printf("ActiveRally: %u\\n", active_count);
+    printf("BeingRally: %u\\n", incoming_count);
+
+    if (active_count == 0 && incoming_count == 0)
+        return;
+
+    /* Rally detail requests remain intentionally disabled. */
 }
 
 
-void RecvWarBegin(Connection *c, const uint8_t *data)
+void RecvWarBegin(Connection *c, const uint8_t *data, uint16_t size)
 {
-	uint16_t offset = 0;
-	char tmpS[13];
-	
-	uint8_t b = read_u8(data + offset); offset += 1;
-	
-	// War rally initiated by ally
-	if (b == 0) {
-		printf("[NOTICE] Rally Initiated!\n");
-		return;
-	}
-	
-	// war rally initiated by enemy
-	if (b == 1) {
-		read_raw(tmpS, data + offset, 13);
-		offset += 13;
-		
-		printf("[WARNING] %s declared on your ally!\n", tmpS);
-		return;
-	}
+    PacketReader r;
+    uint8_t kind;
+    char tmpS[14] = {0};
+
+    if (c == NULL || data == NULL || size < 1)
+        return;
+
+    packet_reader_init(&r, data, size);
+    if (!packet_reader_read_u8(&r, &kind))
+        return;
+
+    if (kind == 0) {
+        printf("[NOTICE] Rally Initiated!\\n");
+        return;
+    }
+
+    if (kind == 1) {
+        if (!packet_reader_read_bytes(&r, tmpS, 13))
+            return;
+        tmpS[13] = '\\0';
+        printf("[WARNING] %s declared on your ally!\\n", tmpS);
+    }
 }
 
 /*
