@@ -118,12 +118,23 @@ uint64_t parse_number_u64(const char *str) {
 
 uint64_t parse_number_u64(const char *str);
 
+static bool CopyConfigValue(char *dst, size_t dst_size, const char *value)
+{
+    size_t length;
+    if (dst == NULL || value == NULL || dst_size == 0)
+        return false;
+    length = strlen(value);
+    if (length >= dst_size)
+        return false;
+    memcpy(dst, value, length + 1);
+    return true;
+}
+
 static bool ParserConfig(Connection *c, const char *key, const char *value) {
 	// gateway server 
 	if (strcmp(key, "server.addr") == 0) {
-		strncpy(c->gateway_server.addr, value, 16);
-		return true;
-	}
+        return CopyConfigValue(c->gateway_server.addr, sizeof(c->gateway_server.addr), value);
+    }
 	
 	if (strcmp(key, "server.port") == 0) {
 		c->gateway_server.port = (uint16_t)strtoul(value, NULL, 10);
@@ -158,15 +169,17 @@ static bool ParserConfig(Connection *c, const char *key, const char *value) {
 	}
 	
 	if (strcmp(key, "account.device_uuid") == 0) {
-		strncpy(c->auth.device_uuid, value, sizeof(c->auth.device_uuid));
-		return true;
-	}
+        return CopyConfigValue(c->auth.device_uuid, sizeof(c->auth.device_uuid), value);
+    }
 	
 	if (strcmp(key, "account.access_key") == 0) {
-		strcpy(c->auth.session, value);
-		c->auth.session_len = (uint16_t)strlen(c->auth.session);
-		return true;
-	}
+        size_t session_length = strlen(value);
+        if (session_length >= sizeof(c->auth.session) || session_length > UINT16_MAX)
+            return false;
+        memcpy(c->auth.session, value, session_length + 1);
+        c->auth.session_len = (uint16_t)session_length;
+        return true;
+    }
 	
 	// command 
 	if (strcmp(key, "command.input") == 0) {
@@ -203,14 +216,9 @@ static bool ParserConfig(Connection *c, const char *key, const char *value) {
 	}
 	
 	if (strcmp(key, "protection.shield_always_on") == 0) {
-		c->protection.enabled = (strcmp(value, "true") == 0);
-		return true;
-	}
-	
-	if (strcmp(key, "protection.shield_always_on") == 0) {
-		c->protection.enabled = (strcmp(value, "true") == 0);
-		return true;
-	}
+        c->protection.shield_always_on = (strcmp(value, "true") == 0);
+        return true;
+    }
 	
 	if (strcmp(key, "protection.shield_on_incoming_attack") == 0) {
 		c->protection.shield_on_incoming_attack = (strcmp(value, "true") == 0);
