@@ -86,6 +86,15 @@ static inline bool packet_reader_read_u64(PacketReader *r, uint64_t *v)
     return true;
 }
 
+static inline bool packet_reader_read_i64(PacketReader *r, int64_t *v)
+{
+    uint64_t raw;
+    if (!v || !packet_reader_read_u64(r, &raw))
+        return false;
+    *v = (int64_t)raw;
+    return true;
+}
+
 static inline size_t packet_reader_remaining(const PacketReader *r)
 {
     if (!r || r->failed || r->offset > r->size) return 0;
