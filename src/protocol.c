@@ -1,5 +1,6 @@
 #include "protocol.h"
 #include "net_rw.h"
+#include "packet_reader.h"
 #include "connection.h"
 #include "packet_enum.h"
 #include "map_point.h"
@@ -1094,106 +1095,68 @@ void HandleLoginValidate(Connection *c, const uint8_t *data, uint16_t size)
 }
 
 
-void RecvChatMessage(Connection *c, const uint8_t *data) {
-	char player_name[13] = {0};
-	char title_name[3] = {0};
-	char str1[20] = {0};
-	char str2[20] = {0};
-	char message[4096] = {0};
-	uint16_t offset = 0;
-	
-	memset(c->chat.player_name, 0,   13);
-	memset(c->chat.message,     0, 4096);
-	
-	
-	printf("RecvChatMessage\n");
-	
-	uint8_t b2 = read_u8(data + offset);
-	offset += 1;
-	
-	printf("b2: %u\n", b2);
-	
-	if (c->app.version_major != 0) {
-		uint8_t num3 = read_u8(data + offset);
-		offset += 1;
-		
-		printf("num3: %u\n", num3);
-	}
-	
-	if (b2 == 0 || b2 == 1) {
-		uint16_t num4 = read_u16(data + offset);
-		offset += 2;
-		printf("num4: %u\n", num4);
-		
-		for (uint16_t i = 0; i < num4; i++) {
-			// talkTime
-			int64_t num5 = read_u64(data + offset);
-			offset += 8;
-			// playID
-			int64_t num6 = read_u64(data + offset);
-			offset += 8;
-			// talkID
-			int64_t num7 = read_u64(data + offset);
-			offset += 8;
-			
-			uint8_t alli_or_king = read_u8(data + offset);
-			offset += 1;
-			uint8_t num8 = read_u8(data + offset);
-			offset += 1;
-			uint16_t pic_id = read_u16(data + offset);
-			offset+= 2;
-			read_bytes(c->chat.player_name, data + offset, 13);
-			offset += 13;
-			uint8_t vip_rank = read_u8(data + offset);
-			offset+= 1;
-			read_bytes(title_name, data + offset, 3);
-			offset += 3;
-			uint8_t special_block_id = read_u8(data + offset);
-			offset += 1;
-			uint8_t title_id = read_u8(data + offset);
-			offset += 1;
-			uint8_t b_have_arabic = read_u8(data + offset);
-			offset += 1;
-			uint16_t num9 = read_u16(data + offset);
-			offset += 2;
-					
-			// printf("playID: %lu\n", num6);
-			// printf("player_name: %s\n", player_name);
-			// printf("vip_rank: %u\n", vip_rank);
-			
-			if (num8 == 108) {
-				int message_talk_kind = 3;
-				uint16_t message_kingdom_id = read_u16(data + offset);
-				offset += 2;
-				
-				read_bytes(str1, data + offset, 3);
-				offset += 3;
-				read_bytes(str2, data + offset, 13);
-				offset += 13;
-				// printf("[%s] %s\n", str1, str2);
-			} else if (num8 == 109) {
-				int message_talk_kind = 0;
-				uint16_t message_emoji_key = read_u16(data + offset);
-				offset += 2;
-				uint16_t message_num10 = read_u16(data + offset);
-				offset += 2;
-						
-				printf("message_emoji_key: %u\n", message_emoji_key);
-				printf("message_num10: %u\n", message_num10);
-			} else if (num8 == 0) {
-				read_bytes(c->chat.message, data + offset, num9);
-				offset += num9;
-				c->chat.message[num9] = '\0';
-				// memcpy(res.player_name, player_name, 13);
-				//p.read_bytes(message, num9);
-			}
-		}
-	}
-	
-	return;
+void RecvChatMessage(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t channel_kind;
+
+    if (c == NULL || data == NULL)
+        return;
+
+    packet_reader_init(&reader, data, size);
+    memset(c->chat.player_name, 0, sizeof(c->chat.player_name));
+    memset(c->chat.message, 0, sizeof(c->chat.message));
+
+    if (!packet_reader_read_u8(&reader, &channel_kind))
+        return;
+
+    if (c->app.version_major != 0 && !packet_reader_skip(&reader, 1))
+        return;
+
+    if (channel_kind == 0 || channel_kind == 1) {
+        uint16_t message_count;
+        if (!packet_reader_read_u16(&reader, &message_count))
+            return;
+
+        for (uint16_t i = 0; i < message_count; ++i) {
+            uint8_t message_kind;
+            uint16_t message_length;
+            char player_name[14] = {0};
+            char message[sizeof(c->chat.message)] = {0};
+
+            /* talk time, player id and talk id */
+            if (!packet_reader_skip(&reader, 24) ||
+                !packet_reader_skip(&reader, 2 + 2) ||
+                !packet_reader_read_bytes(&reader, player_name, 13) ||
+                !packet_reader_skip(&reader, 1 + 3 + 1 + 1 + 1) ||
+                !packet_reader_read_u16(&reader, &message_length) ||
+                !packet_reader_read_u8(&reader, &message_kind))
+                return;
+
+            /*
+             * The protocol's variant byte follows the length in the legacy
+             * layout. Preserve the existing variant handling while validating
+             * every variable-length field before touching destination buffers.
+             */
+            if (message_kind == 108) {
+                if (!packet_reader_skip(&reader, 18))
+                    return;
+            } else if (message_kind == 109) {
+                if (!packet_reader_skip(&reader, 4))
+                    return;
+            } else if (message_kind == 0) {
+                if (message_length >= sizeof(message) ||
+                    !packet_reader_read_bytes(&reader, message, message_length))
+                    return;
+                message[message_length] = '\0';
+                memcpy(c->chat.player_name, player_name, sizeof(c->chat.player_name));
+                memcpy(c->chat.message, message, sizeof(c->chat.message));
+            } else {
+                return;
+            }
+        }
+    }
 }
-
-
 void RecvItemInfo(Connection *c, const uint8_t *data, uint16_t size) {
 	uint16_t off = 0;
 	
@@ -2179,80 +2142,58 @@ void RecvAllBuildData(Connection *c, const uint8_t *data)
 	
 }
 
-void RecvMailInfo(Connection *c, const uint8_t *data)
+void RecvMailInfo(Connection *c, const uint8_t *data, uint16_t size)
 {
-    uint16_t offset = 0;
+    PacketReader reader;
+    MailInfo *mail;
+    uint8_t ignored;
+    uint8_t title_length;
+    uint16_t content_length;
 
-    MailInfo *mail = &c->mail;
+    if (c == NULL || data == NULL)
+        return;
 
+    packet_reader_init(&reader, data, size);
+    mail = &c->mail;
     memset(mail, 0, sizeof(*mail));
 
-    mail->serial_id = read_u32(data + offset);
-    offset += 4;
+    if (!packet_reader_read_u32(&reader, &mail->serial_id) ||
+        !packet_reader_read_u8(&reader, &ignored) ||
+        !packet_reader_read_u64(&reader, &mail->send_time) ||
+        !packet_reader_read_u8(&reader, &mail->mail_type) ||
+        !packet_reader_read_u32(&reader, &mail->reply_id) ||
+        !packet_reader_read_u16(&reader, &mail->sender_head) ||
+        !packet_reader_read_u16(&reader, &mail->sender_kingdom) ||
+        !packet_reader_read_bytes(&reader, mail->sender_tag, 3) ||
+        !packet_reader_read_bytes(&reader, mail->sender_name, 13) ||
+        !packet_reader_read_u8(&reader, &mail->extra_flag) ||
+        !packet_reader_read_u8(&reader, &title_length) ||
+        !packet_reader_read_u16(&reader, &content_length) ||
+        !packet_reader_read_u8(&reader, &mail->attachment_count))
+        return;
 
-    read_u8(data + offset); // b
-    offset += 1;
-
-    mail->send_time = read_u64(data + offset);
-    offset += 8;
-
-    mail->mail_type = read_u8(data + offset);
-    offset += 1;
-
-    mail->reply_id = read_u32(data + offset);
-    offset += 4;
-
-    mail->sender_head = read_u16(data + offset);
-    offset += 2;
-
-    mail->sender_kingdom = read_u16(data + offset);
-    offset += 2;
-
-    memcpy(mail->sender_tag, data + offset, 3);
     mail->sender_tag[3] = '\0';
-    offset += 3;
-
-    memcpy(mail->sender_name, data + offset, 13);
     mail->sender_name[13] = '\0';
-    offset += 13;
 
-    mail->extra_flag = read_u8(data + offset);
-    offset += 1;
+    if ((size_t)title_length >= sizeof(mail->title) ||
+        (size_t)content_length >= sizeof(mail->content) ||
+        (size_t)mail->attachment_count > packet_reader_remaining(&reader) / 5)
+        return;
 
-    uint8_t title_len = read_u8(data + offset);
-    offset += 1;
+    if (!packet_reader_skip(&reader, (size_t)mail->attachment_count * 5) ||
+        !packet_reader_read_bytes(&reader, mail->title, title_length) ||
+        !packet_reader_read_bytes(&reader, mail->content, content_length))
+        return;
 
-    uint16_t content_len = read_u16(data + offset);
-    offset += 2;
-
-    mail->attachment_count = read_u8(data + offset);
-    offset += 1;
-
-    for (int i = 0; i < mail->attachment_count; i++) {
-        offset += 5; // KingdomID + ZoneID + PointID
-    }
-
-    memcpy(mail->title, data + offset, title_len);
-    offset += title_len;
-
-    memcpy(mail->content, data + offset, content_len);
+    mail->title[title_length] = '\0';
+    mail->content[content_length] = '\0';
 
     printf("\n");
-    printf("Sender: [%s] %s\n",
-           mail->sender_tag,
-           mail->sender_name);
-
-    printf("Kingdom: %u\n",
-           mail->sender_kingdom);
-
-    printf("Title: %s\n",
-           mail->title);
-
-    printf("Content: %s\n",
-           mail->content);
+    printf("Sender: [%s] %s\n", mail->sender_tag, mail->sender_name);
+    printf("Kingdom: %u\n", mail->sender_kingdom);
+    printf("Title: %s\n", mail->title);
+    printf("Content: %s\n", mail->content);
 }
-
-
 void RecvAllyPoint(Connection *c, const uint8_t *data)
 {
 	uint16_t offset = 0;
