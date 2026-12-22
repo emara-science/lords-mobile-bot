@@ -1119,25 +1119,21 @@ void RecvChatMessage(Connection *c, const uint8_t *data, uint16_t size)
             return;
 
         for (uint16_t i = 0; i < message_count; ++i) {
+            uint8_t ignored;
             uint8_t message_kind;
             uint16_t message_length;
             char player_name[14] = {0};
             char message[sizeof(c->chat.message)] = {0};
 
-            /* talk time, player id and talk id */
             if (!packet_reader_skip(&reader, 24) ||
-                !packet_reader_skip(&reader, 2 + 2) ||
+                !packet_reader_read_u8(&reader, &ignored) ||
+                !packet_reader_read_u8(&reader, &message_kind) ||
+                !packet_reader_skip(&reader, 2) ||
                 !packet_reader_read_bytes(&reader, player_name, 13) ||
                 !packet_reader_skip(&reader, 1 + 3 + 1 + 1 + 1) ||
-                !packet_reader_read_u16(&reader, &message_length) ||
-                !packet_reader_read_u8(&reader, &message_kind))
+                !packet_reader_read_u16(&reader, &message_length))
                 return;
 
-            /*
-             * The protocol's variant byte follows the length in the legacy
-             * layout. Preserve the existing variant handling while validating
-             * every variable-length field before touching destination buffers.
-             */
             if (message_kind == 108) {
                 if (!packet_reader_skip(&reader, 18))
                     return;
@@ -1145,7 +1141,7 @@ void RecvChatMessage(Connection *c, const uint8_t *data, uint16_t size)
                 if (!packet_reader_skip(&reader, 4))
                     return;
             } else if (message_kind == 0) {
-                if (message_length >= sizeof(message) ||
+                if ((size_t)message_length >= sizeof(message) ||
                     !packet_reader_read_bytes(&reader, message, message_length))
                     return;
                 message[message_length] = '\0';
