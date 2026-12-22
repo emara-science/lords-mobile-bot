@@ -2076,44 +2076,37 @@ uint32_t GetTradingPostSupplyCapacity(uint8_t level) {
 	return trading_post_supply_capacity[level];
 }
 
-void RecvAllBuildData(Connection *c, const uint8_t *data)
+void RecvAllBuildData(Connection *c, const uint8_t *data, uint16_t size)
 {
-	uint16_t offset = 0;
-	
-	c->building_count = read_u8(data + offset); offset += 1;
-	
-	// printf("building:\n");
-	uint8_t trading_post_lv = 0;
-	
-	for (int i = 0; i < c->building_count; i++) {
-		c->building[i].position_id = read_u16(data + offset); offset += 2;
-		c->building[i].build_id    = read_u16(data + offset); offset += 2;
-		c->building[i].level       = read_u8(data + offset);  offset += 1;
-		
-		if (c->building[i].build_id == 17) {
-			trading_post_lv = c->building[i].level;
-		}
-		
-		// display only building 
-		if (IsBuilding(c->building[i].build_id) == false) continue;
-		
-		// filter 
-		// if (c->building[i].build_id != BUILD_MANOR) continue;
-		
-		/*
-		printf("Building Name: %s\n", GetBuildingName(c->building[i].build_id));
-		printf("Building Pos: %u\n", c->building[i].position_id);
-		printf("Building Level: %u\n", c->building[i].level);
-		
-		printf("\n");
-		*/
-		
-	}
-	
-	c->supply_capacity += GetTradingPostSupplyCapacity(trading_post_lv);
-	
-}
+    PacketReader reader;
+    uint8_t count;
+    uint8_t trading_post_lv = 0;
 
+    if (c == NULL || data == NULL)
+        return;
+
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &count) ||
+        count > sizeof(c->building) / sizeof(c->building[0]) ||
+        (size_t)count > packet_reader_remaining(&reader) / 5)
+        return;
+
+    for (uint16_t i = 0; i < count; ++i) {
+        BuildingInfo building;
+
+        if (!packet_reader_read_u16(&reader, &building.position_id) ||
+            !packet_reader_read_u16(&reader, &building.build_id) ||
+            !packet_reader_read_u8(&reader, &building.level))
+            return;
+
+        c->building[i] = building;
+        if (building.build_id == BUILD_TRADING_POST)
+            trading_post_lv = building.level;
+    }
+
+    c->building_count = count;
+    c->supply_capacity = GetTradingPostSupplyCapacity(trading_post_lv);
+}
 void RecvMailInfo(Connection *c, const uint8_t *data, uint16_t size)
 {
     PacketReader reader;
@@ -2272,76 +2265,58 @@ const char *GiftStatusToString(uint8_t status)
 	}
 }
 
-void RecvAllianceGiftInfo(Connection *c, const uint8_t *data) {
-	if (!c->alliance.auto_open_gifts) return;
-	
-	uint16_t offset = 0;
-	
-	eMsgState AllianceGiftState = (eMsgState)read_u8(data + offset); offset += 1;
-	
-	/*
-	switch (AllianceGiftState) {
-		case EMS_Begin:
-			printf("[Gift] Begin list\n");
-			break;
-		case EMS_Null:
-			printf("[Gift] Middle list\n");
-			break;
-		case EMS_End:
-			printf("[Gift] End list\n");
-			break;
-		case EMS_BeginAndEnd:
-			printf("[Gift] Complete list\n");
-			break;
-	}
-	*/
-	
-	uint8_t gift_count = read_u8(data + offset); offset += 1;
-	
-	if (gift_count == 0) return;
-	
-	if (AllianceGiftState == EMS_Begin || AllianceGiftState == EMS_BeginAndEnd) {
-		c->alliance.gift_count = 0;
-		c->alliance.gift_offset = 0;
-		
-		c->alliance.unopened_gift_count = 0;
-	}
-	
-	// update 
-	c->alliance.gift_count += gift_count;
-	
-	for (int i = 0; i < gift_count; i++) {
-		c->alliance.gifts[c->alliance.gift_offset].sn          = read_u32(data + offset); offset += 4;
-		c->alliance.gifts[c->alliance.gift_offset].status      = read_u8(data + offset);  offset += 1;
-		c->alliance.gifts[c->alliance.gift_offset].rcv_time    = read_u64(data + offset); offset += 8;
-		c->alliance.gifts[c->alliance.gift_offset].box_item_id = read_u16(data + offset); offset += 2;
-		c->alliance.gifts[c->alliance.gift_offset].item_id     = read_u16(data + offset); offset += 2;
-		c->alliance.gifts[c->alliance.gift_offset].num         = read_u16(data + offset); offset += 2;
-		c->alliance.gifts[c->alliance.gift_offset].item_rank   = read_u8(data + offset);  offset += 1;
-		read_raw(c->alliance.gifts[c->alliance.gift_offset].player, data + offset, 13); offset += 13;
-		
-		if (c->alliance.gifts[c->alliance.gift_offset].status == 0) {
-			c->alliance.unopened_gift_count++;
-			/*
-			printf("[GIFT] ID %u FROM %s\n",
-				c->alliance.gifts[c->alliance.gift_offset].sn,
-				c->alliance.gifts[c->alliance.gift_offset].player
-			);
-			*/
-			// RequestOpenAllianceGift(c, c->alliance.gifts[c->alliance.gift_offset].sn);
-		}
-		
-		c->alliance.gift_offset++;
-	}
-	
-	if (AllianceGiftState == EMS_End || AllianceGiftState == EMS_BeginAndEnd) {
-		c->alliance.gift_offset = 0;
-		printf("[GIFT] TOTAL COUNT: %u\n", c->alliance.gift_count);
-		
-		printf("[GIFT] UNOPENED COUNT: %u\n", c->alliance.unopened_gift_count);
-	}
-}
+void RecvAllianceGiftInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t state;
+    uint8_t gift_count;
+    const size_t gift_record_size = 33;
 
+    if (c == NULL || data == NULL || !c->alliance.auto_open_gifts)
+        return;
+
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &state) ||
+        !packet_reader_read_u8(&reader, &gift_count))
+        return;
+
+    if ((size_t)gift_count > packet_reader_remaining(&reader) / gift_record_size)
+        return;
+
+    if (state == EMS_Begin || state == EMS_BeginAndEnd) {
+        c->alliance.gift_count = 0;
+        c->alliance.gift_offset = 0;
+        c->alliance.unopened_gift_count = 0;
+    }
+
+    if ((size_t)c->alliance.gift_offset + gift_count >
+        sizeof(c->alliance.gifts) / sizeof(c->alliance.gifts[0]))
+        return;
+
+    for (uint16_t i = 0; i < gift_count; ++i) {
+        AllianceGift gift = {0};
+        if (!packet_reader_read_u32(&reader, &gift.sn) ||
+            !packet_reader_read_u8(&reader, &gift.status) ||
+            !packet_reader_read_u64(&reader, (uint64_t *)&gift.rcv_time) ||
+            !packet_reader_read_u16(&reader, &gift.box_item_id) ||
+            !packet_reader_read_u16(&reader, &gift.item_id) ||
+            !packet_reader_read_u16(&reader, &gift.num) ||
+            !packet_reader_read_u8(&reader, &gift.item_rank) ||
+            !packet_reader_read_bytes(&reader, gift.player, sizeof(gift.player)))
+            return;
+
+        c->alliance.gifts[c->alliance.gift_offset++] = gift;
+        if (gift.status == 0)
+            c->alliance.unopened_gift_count++;
+    }
+
+    c->alliance.gift_count = c->alliance.gift_offset;
+    if (state == EMS_End || state == EMS_BeginAndEnd) {
+        c->alliance.gift_offset = 0;
+        printf("[GIFT] TOTAL COUNT: %u\n", c->alliance.gift_count);
+        printf("[GIFT] UNOPENED COUNT: %u\n", c->alliance.unopened_gift_count);
+    }
+}
 void RecvAllianceGiftOpen(Connection *c, const uint8_t *data) {
 	uint16_t offset = 0;
 	
@@ -3859,115 +3834,46 @@ void RecvNPCWallHallData(Connection *c, const uint8_t *data)
 
 #include "tech_research.h"
 
-void RecvTechnologyInfo(Connection *c, const uint8_t *data, uint16_t size) {
-	uint16_t offset = 0;
-	
-	uint16_t researchTech = read_u16(data + offset); offset += 2;
-	
-	read_u8(data + offset); offset += 1;
-	
-	int64_t num = read_u64(data + offset); offset += 8;
-	
-	uint32_t totalTime = read_u32(data + offset); offset += 4;
-	
-	/*
-	printf("\n\nRecvTechnologyInfo\n");
-	
-	printf("researchTech: %u\n", researchTech);
-	
-	printf("num: %ld\n", num);
-	
-	printf("totalTime: %u\n", totalTime);
-	*/
-	
-	
-	uint8_t AllTechData[1024];
-	read_raw(AllTechData, data + offset, 200); offset += 150;
-	
-	// uint8_t level = GetTechLevel(c->technology.data, TECH_BIGGER_BAGS_I);
-	
-	
-	const TechInfo *bag1 = GetTechInfo(TECH_BIGGER_BAGS_I);
-	const TechInfo *bag2 = GetTechInfo(TECH_BIGGER_BAGS_II);
-	const TechInfo *bag3 = GetTechInfo(TECH_BIGGER_BAGS_III);
-	
-	uint8_t lv1 = GetTechLevel(AllTechData, TECH_BIGGER_BAGS_I);
-	uint8_t lv2 = GetTechLevel(AllTechData, TECH_BIGGER_BAGS_II);
-	uint8_t lv3 = GetTechLevel(AllTechData, TECH_BIGGER_BAGS_III);
-	
-	/*
-	if (bag1) {
-		printf("%s Lv.%u: +%.1f%%\n", bag1->name, lv1, bag1->value[lv1]);
-		c->supply_capacity += bag1->value[lv1];
-	}
-	
-	if (bag2) {
-		printf("%s Lv.%u: +%.1f%%\n", bag3->name, lv2, bag2->value[lv2]);
-		c->supply_capacity += bag2->value[lv2];
-	}
-	
-	if (bag3) {
-		printf("%s Lv.%u: +%.1f%%\n", bag3->name, lv3, bag3->value[lv3]);
-		c->supply_capacity += bag3->value[lv3];
-	}
-	
-	
-	printf("Supply Capacity: %u\n", c->supply_capacity);
-	*/
-	
-	/*
-	
-	uint16_t tech_id = 1;
-	
-	for (size_t i = 0; i < 200; i++) {
-		uint8_t b = AllTechData[i];
-		
-		uint8_t level1 = b & 0x0F;         // Odd TechID
-		uint8_t level2 = (b >> 4) & 0x0F;  // Even TechID
-		
-		const TechInfo *bag1 = GetTechInfo(tech_id);
-	
-		
-		printf("%s Lv.%u\n", 
-			bag1->name,
-			level1
-		);
-		
-		tech_id++;
-		
-		const TechInfo *bag3 = GetTechInfo(tech_id);
-		
-		printf("%s Lv.%u\n",
-			bag3->name,
-			level2
-		);
-		
-		tech_id++;
-    
-	}
-	
-	*/
-	
-	
-	/*
-	printf("%u\n", GetTechLevel(AllTechData, 1));
-	printf("%u\n", GetTechLevel(AllTechData, 2));
-	printf("%u\n", GetTechLevel(AllTechData, 280));
-	*/
-	//printf("\n\n");
+void RecvTechnologyInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint16_t research_tech;
+    uint8_t ignored;
+    uint64_t finish_time;
+    uint32_t total_time;
+    uint8_t all_tech_data[200];
+
+    if (c == NULL || data == NULL)
+        return;
+
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u16(&reader, &research_tech) ||
+        !packet_reader_read_u8(&reader, &ignored) ||
+        !packet_reader_read_u64(&reader, &finish_time) ||
+        !packet_reader_read_u32(&reader, &total_time) ||
+        !packet_reader_read_bytes(&reader, all_tech_data, sizeof(all_tech_data)))
+        return;
+
+    (void)research_tech;
+    (void)ignored;
+    (void)finish_time;
+    (void)total_time;
+
+    const TechInfo *bag1 = GetTechInfo(TECH_BIGGER_BAGS_I);
+    const TechInfo *bag2 = GetTechInfo(TECH_BIGGER_BAGS_II);
+    const TechInfo *bag3 = GetTechInfo(TECH_BIGGER_BAGS_III);
+
+    uint8_t lv1 = GetTechLevel(all_tech_data, TECH_BIGGER_BAGS_I);
+    uint8_t lv2 = GetTechLevel(all_tech_data, TECH_BIGGER_BAGS_II);
+    uint8_t lv3 = GetTechLevel(all_tech_data, TECH_BIGGER_BAGS_III);
+
+    (void)bag1;
+    (void)bag2;
+    (void)bag3;
+    (void)lv1;
+    (void)lv2;
+    (void)lv3;
 }
-
-/*
-Debug log
-Buy Item by gems
-Withdraw Squad
-seq_id: 24
-Type: 1
-Key: 2
-ItemId: 1001
-Qty: 1
-*/
-
 void RecvAddConflictLine(Connection *c, const uint8_t *data) {
 	// Protection disabled.
 	if (!c->protection.enabled) return;
