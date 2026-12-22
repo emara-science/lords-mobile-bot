@@ -400,38 +400,32 @@ void RequestAllyPoint(Connection *c, const char *name)
 	send_packet(c, true);
 }
 
-void RequestSendChat(Connection *c, uint8_t channel, const char *message) {
-	uint16_t message_len = (uint16_t)strlen(message);
-	
-	c->size = 2;
-	
-	write_u16(c->data + c->size, _MSG_REQUEST_SENDCHAT);
-	c->size += 2;
-	
-	write_u32(c->data + c->size, ++c->protocol.seq_id);
-	c->size += 4;
-	
-	write_u8 (c->data + c->size, channel);
-	c->size += 1;
-	
-	write_u8 (c->data + c->size, 0);
-	c->size += 1;
-	
-	write_u8 (c->data + c->size, 5);
-	c->size += 1;
-	
-	write_u16(c->data + c->size, message_len);
-	c->size += 2;
-	
-	write_raw(c->data + c->size, message, message_len);
-	c->size += message_len;
-	
-	
-	write_u16(c->data, c->size); // update packet size
-	send_packet(c, true);
+void RequestSendChat(Connection *c, uint8_t channel, const char *message)
+{
+    size_t message_len;
+    const size_t fixed_size = 13;
+
+    if (c == NULL || message == NULL)
+        return;
+
+    message_len = strlen(message);
+    if (message_len > UINT16_MAX ||
+        message_len > sizeof(c->data) - fixed_size)
+        return;
+
+    c->size = 2;
+    write_u16(c->data + c->size, _MSG_REQUEST_SENDCHAT); c->size += 2;
+    write_u32(c->data + c->size, ++c->protocol.seq_id); c->size += 4;
+    write_u8(c->data + c->size, channel); c->size += 1;
+    write_u8(c->data + c->size, 0); c->size += 1;
+    write_u8(c->data + c->size, 5); c->size += 1;
+    write_u16(c->data + c->size, (uint16_t)message_len); c->size += 2;
+    write_raw(c->data + c->size, message, (uint32_t)message_len);
+    c->size += (uint16_t)message_len;
+
+    write_u16(c->data, c->size);
+    send_packet(c, true);
 }
-
-
 void RequestViewChat(Connection *c, uint8_t channel, uint8_t prev, int8_t kind, int64_t DataID, int64_t DataTime) {
 	c->size = 2;
 	
@@ -477,55 +471,41 @@ void RequestViewChat(Connection *c, uint8_t channel, uint8_t prev, int8_t kind, 
 	send_packet(c, true);
 }
 
-void RequestSendMail(Connection *c, const char *player_name, const char *subject, const char *message) {
-	uint8_t subject_len = (uint8_t)strlen(subject);
-	uint16_t message_len = (uint16_t)strlen(message);
-	
-	c->size = 2;
-	
-	// packet type 
-	write_u16(c->data + c->size, _MSG_REQUEST_SENDREGMAIL);
-	c->size += 2;
-	
-	// sequence id
-	write_u32(c->data + c->size, ++c->protocol.seq_id);
-	c->size += 4;
-	
-	
-	write_u32(c->data + c->size, 0);
-	c->size += 4;
-	
-	// player name
-	write_raw(c->data + c->size, player_name, 13);
-	c->size += 13;
-	
-	write_u8 (c->data + c->size, 1);
-	c->size += 1;
-	
-	write_u8 (c->data + c->size, subject_len);
-	c->size += 1;
-	
-	write_u16(c->data + c->size, message_len);
-	c->size += 2;
-	
-	write_u8 (c->data + c->size, 0);
-	c->size += 1;
-	
-	
-	write_raw(c->data + c->size, subject, subject_len);
-	c->size += subject_len;
-	
-	write_raw(c->data + c->size, message, message_len);
-	c->size += message_len;
-	
-	
-	write_zero(c->data + c->size, 10);
-	c->size += 10;
-	
-	write_u16(c->data, c->size); // update packet size
-	send_packet(c, true);
-}
+void RequestSendMail(Connection *c, const char *player_name, const char *subject, const char *message)
+{
+    size_t subject_len;
+    size_t message_len;
+    const size_t fixed_size = 40;
 
+    if (c == NULL || player_name == NULL || subject == NULL || message == NULL)
+        return;
+
+    subject_len = strlen(subject);
+    message_len = strlen(message);
+    if (subject_len > UINT8_MAX || message_len > UINT16_MAX ||
+        fixed_size > sizeof(c->data) ||
+        subject_len > sizeof(c->data) - fixed_size ||
+        message_len > sizeof(c->data) - fixed_size - subject_len)
+        return;
+
+    c->size = 2;
+    write_u16(c->data + c->size, _MSG_REQUEST_SENDREGMAIL); c->size += 2;
+    write_u32(c->data + c->size, ++c->protocol.seq_id); c->size += 4;
+    write_u32(c->data + c->size, 0); c->size += 4;
+    write_raw(c->data + c->size, player_name, 13); c->size += 13;
+    write_u8(c->data + c->size, 1); c->size += 1;
+    write_u8(c->data + c->size, (uint8_t)subject_len); c->size += 1;
+    write_u16(c->data + c->size, (uint16_t)message_len); c->size += 2;
+    write_u8(c->data + c->size, 0); c->size += 1;
+    write_raw(c->data + c->size, subject, (uint32_t)subject_len);
+    c->size += (uint16_t)subject_len;
+    write_raw(c->data + c->size, message, (uint32_t)message_len);
+    c->size += (uint16_t)message_len;
+    write_zero(c->data + c->size, 10); c->size += 10;
+
+    write_u16(c->data, c->size);
+    send_packet(c, true);
+}
 void RequestSendMailFmt(Connection *c, const char *player_name, const char *subject, const char *fmt, ...) {
     char buf[4096];  // adjust size as needed
     va_list args;
