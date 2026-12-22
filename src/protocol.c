@@ -1271,6 +1271,12 @@ uint16_t RoleAttrLevelUp(const uint8_t *data, int UpdateFlag) {
 
 void RecvLoginRoleInfo(Connection *c, const uint8_t *data, uint16_t size) 
 {
+	/* The fixed portion below consumes 320 bytes, including the 15-byte
+	 * RoleAttrLevelUp block. Validate the complete layout before any read. */
+	if (c == NULL || data == NULL || size < 320) {
+		return;
+	}
+
 	uint16_t offset = 0;
 	
 	// printf("\n\n\n");
