@@ -210,7 +210,7 @@ void ProcessConnection(Connection *c)
 					c->server_time = read_u64(s->buffer + s->parse_pos + 4);
 					break;
 				case _MSG_RESP_CHATMESSAGE: 
-					RecvChatMessage(c, s->buffer + s->parse_pos + 4);
+					RecvChatMessage(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					
 					command_handler(c, c->chat.player_name, c->chat.message);
 					
@@ -280,7 +280,7 @@ void ProcessConnection(Connection *c)
 					RecvAllBuildData(c, s->buffer + s->parse_pos + 4);
 					break;
 				case _MSG_RESP_MAILINFO: 
-					RecvMailInfo(c, s->buffer + s->parse_pos + 4);
+					RecvMailInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					
 					command_handler(c, c->mail.sender_name, c->mail.content);
 					
