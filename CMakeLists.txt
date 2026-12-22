@@ -22,10 +22,33 @@ target_compile_definitions(client PRIVATE
 
 target_include_directories(client PRIVATE include)
 
+option(SEALBOT_ENABLE_WARNINGS "Enable additional compiler warnings" ON)
+option(SEALBOT_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    if(SEALBOT_ENABLE_WARNINGS)
+        target_compile_options(client PRIVATE -Wall -Wextra -Wpedantic -Wformat=2)
+    endif()
+
+    if(SEALBOT_ENABLE_SANITIZERS)
+        target_compile_options(client PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        set_property(TARGET client APPEND_STRING PROPERTY LINK_FLAGS " -fsanitize=address,undefined")
+    endif()
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(test_packet_reader tests/test_packet_reader.c)
     target_include_directories(test_packet_reader PRIVATE include)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        if(SEALBOT_ENABLE_WARNINGS)
+            target_compile_options(test_packet_reader PRIVATE -Wall -Wextra -Wpedantic -Wformat=2)
+        endif()
+        if(SEALBOT_ENABLE_SANITIZERS)
+            target_compile_options(test_packet_reader PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+            set_property(TARGET test_packet_reader APPEND_STRING PROPERTY LINK_FLAGS " -fsanitize=address,undefined")
+        endif()
+    endif()
     add_test(NAME packet_reader COMMAND test_packet_reader)
 endif()
 
