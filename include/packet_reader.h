@@ -72,9 +72,16 @@ static inline bool packet_reader_read_u32(PacketReader *r, uint32_t *v)
 
 static inline bool packet_reader_read_u64(PacketReader *r, uint64_t *v)
 {
+    uint8_t b[8];
     uint32_t lo, hi;
-    if (!v || !packet_reader_read_u32(r, &lo) || !packet_reader_read_u32(r, &hi))
+
+    if (!v || !packet_reader_read_bytes(r, b, sizeof(b)))
         return false;
+
+    lo = (uint32_t)b[0] | ((uint32_t)b[1] << 8) |
+         ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+    hi = (uint32_t)b[4] | ((uint32_t)b[5] << 8) |
+         ((uint32_t)b[6] << 16) | ((uint32_t)b[7] << 24);
     *v = (uint64_t)lo | ((uint64_t)hi << 32);
     return true;
 }
