@@ -22,6 +22,13 @@ target_compile_definitions(client PRIVATE
 
 target_include_directories(client PRIVATE include)
 
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(test_packet_reader tests/test_packet_reader.c)
+    target_include_directories(test_packet_reader PRIVATE include)
+    add_test(NAME packet_reader COMMAND test_packet_reader)
+endif()
+
 if(WIN32)
     target_link_libraries(client PRIVATE ws2_32)
 endif()
