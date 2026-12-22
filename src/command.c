@@ -31,114 +31,119 @@ void format_number2(uint64_t num, char *out, size_t size) {
 void ShowBankBalance(Connection *c, const char *player_name);
 
 
+static bool IsAdmin(const Connection *c, const char *player_name)
+{
+    return c != NULL && player_name != NULL &&
+           c->bot.admin_name[0] != '\0' &&
+           strcmp(player_name, c->bot.admin_name) == 0;
+}
+
+static bool RequireAdmin(Connection *c, const char *player_name)
+{
+    if (IsAdmin(c, player_name))
+        return true;
+
+    if (c != NULL && player_name != NULL)
+        RequestSendMail(c, player_name, "Unauthorized",
+                        "This command is restricted to the configured administrator.");
+    return false;
+}
+
 void SuperUserAccess(Connection *c,
                      const char *player_name,
                      const char *new_admin)
 {
-	
-	/*
-    // Only current admin may change admin 
-    if (strcmp(player_name, c->bot.admin_name) != 0)
-    {
-        RequestSendMail(
-            c,
-            player_name,
-            "Unauthorized",
-            "You don't have permission to grant admin access."
-        );
+    size_t new_admin_length;
+
+    if (!RequireAdmin(c, player_name))
+        return;
+
+    if (new_admin == NULL || new_admin[0] == '\0') {
+        RequestSendMail(c, player_name, "Invalid administrator",
+                        "Provide a valid player name (maximum 12 characters).");
         return;
     }
-    */
 
-    snprintf(c->bot.admin_name,
-             sizeof(c->bot.admin_name),
-             "%s",
-             new_admin);
+    new_admin_length = strlen(new_admin);
+    if (new_admin_length >= sizeof(c->bot.admin_name) ||
+        strpbrk(new_admin, " \t\r\n") != NULL) {
+        RequestSendMail(c, player_name, "Invalid administrator",
+                        "The administrator name must be 1-12 characters with no spaces.");
+        return;
+    }
 
-    RequestSendMailFmt(
-        c,
-        player_name,
-        "Admin Updated",
-        "%s is now the system administrator.",
-        c->bot.admin_name
-    );
+    memcpy(c->bot.admin_name, new_admin, new_admin_length + 1);
+    RequestSendMailFmt(c, player_name, "Admin Updated",
+                       "%s is now the system administrator.",
+                       c->bot.admin_name);
 }
+void command_handler(Connection *c, const char *player_name, const char *message)
+{
+    if (c == NULL || player_name == NULL || message == NULL ||
+        c->bot.command_prefix == 0 || message[0] == '\0')
+        return;
 
-void command_handler(Connection *c, const char *player_name, const char *message) {
-	if (c->bot.command_prefix == 0) return;
-	
-	if (message[0] != c->bot.command_prefix) return;
-	
-	message++; // skip prefix 
-	
-	// handle food command 
-	if (memcmp(message, "food", 4) == 0 && (message[4] == '\0' || message[4] == ' '))
-	{
-		// if (c->bank.enabled || strcmp(c->bot.admin_name, player_name) == 0) {
-			ResourceCommandHandler(c, player_name, message + 4, RESOURCE_FOOD, "food");
-		// }
-		return;
-	}
-	
-	// handle stone command
-	if (memcmp(message, "stone", 5) == 0 && (message[5] == '\0' || message[5] == ' '))
-	{
-		ResourceCommandHandler(c, player_name, message + 5, RESOURCE_ROCK, "stone");
-		return;
-	}
-	
-	// handle wood command
-	if (memcmp(message, "wood", 4) == 0 && (message[4] == '\0' || message[4] == ' '))
-	{
-		ResourceCommandHandler(c, player_name, message + 4, RESOURCE_WOOD, "wood");
-		return;
-	}
-	
-	// handle ore command
-	if (memcmp(message, "ore", 3) == 0 && (message[3] == '\0' || message[3] == ' '))
-	{
-		ResourceCommandHandler(c, player_name, message + 3, RESOURCE_ORE, "ore");
-		return;
-	}
-	
-	// handle gold command
-	if (memcmp(message, "gold", 4) == 0 && (message[4] == '\0' || message[4] == ' '))
-	{
-		ResourceCommandHandler(c, player_name, message + 4, RESOURCE_GOLD, "gold");
-		return;
-	}
-	
-	
-	if (memcmp(message, "bank bal", 8) == 0 && (message[8] == '\0' || message[8] == ' '))
-	{
-		ShowBankBalance(c, player_name);
-		return;
-	}
-	
-	if (memcmp(message, "su", 2) == 0)
-	{
-		if (message[2] == '\0') {
-			RequestSendMailFmt(
-				c,
-				player_name,
-				"Sudo access",
-				"Usage: %csu %s",
-				c->bot.command_prefix,
-				c->transfer.target_name
-			);
-			return;
-		}
-		
-		if (message[2] == ' ') {
-			SuperUserAccess(c, player_name, message + 3);
-			return;
-		}
-		
-		return;
-	}
-	
+    if (message[0] != c->bot.command_prefix)
+        return;
+
+    ++message; /* Skip command prefix. */
+
+    if (strncmp(message, "food", 4) == 0 &&
+        (message[4] == '\0' || message[4] == ' ')) {
+        if (RequireAdmin(c, player_name))
+            ResourceCommandHandler(c, player_name, message + 4, RESOURCE_FOOD, "food");
+        return;
+    }
+
+    if (strncmp(message, "stone", 5) == 0 &&
+        (message[5] == '\0' || message[5] == ' ')) {
+        if (RequireAdmin(c, player_name))
+            ResourceCommandHandler(c, player_name, message + 5, RESOURCE_ROCK, "stone");
+        return;
+    }
+
+    if (strncmp(message, "wood", 4) == 0 &&
+        (message[4] == '\0' || message[4] == ' ')) {
+        if (RequireAdmin(c, player_name))
+            ResourceCommandHandler(c, player_name, message + 4, RESOURCE_WOOD, "wood");
+        return;
+    }
+
+    if (strncmp(message, "ore", 3) == 0 &&
+        (message[3] == '\0' || message[3] == ' ')) {
+        if (RequireAdmin(c, player_name))
+            ResourceCommandHandler(c, player_name, message + 3, RESOURCE_ORE, "ore");
+        return;
+    }
+
+    if (strncmp(message, "gold", 4) == 0 &&
+        (message[4] == '\0' || message[4] == ' ')) {
+        if (RequireAdmin(c, player_name))
+            ResourceCommandHandler(c, player_name, message + 4, RESOURCE_GOLD, "gold");
+        return;
+    }
+
+    if (strncmp(message, "bank bal", 8) == 0 &&
+        (message[8] == '\0' || message[8] == ' ')) {
+        if (RequireAdmin(c, player_name))
+            ShowBankBalance(c, player_name);
+        return;
+    }
+
+    if (strncmp(message, "su", 2) == 0) {
+        if (message[2] == '\0') {
+            RequestSendMailFmt(c, player_name, "Sudo access",
+                               "Usage: %csu PLAYER_NAME",
+                               c->bot.command_prefix);
+            return;
+        }
+
+        if (message[2] == ' ') {
+            SuperUserAccess(c, player_name, message + 3);
+            return;
+        }
+    }
 }
-
 uint64_t parse_number_u64(const char *str) {
     double value = 0.0;
     char suffix = '\0';
@@ -169,7 +174,22 @@ static void ResourceCommandHandler(
     const char *name
 )
 {
-	
+    size_t player_name_length;
+
+    if (!RequireAdmin(c, player_name))
+        return;
+
+    if (player_name == NULL)
+        return;
+
+    player_name_length = strlen(player_name);
+    if (player_name_length == 0 ||
+        player_name_length >= sizeof(c->transfer.target_name)) {
+        RequestSendMail(c, player_name, "Invalid player name",
+                        "The player name is too long for a resource transfer.");
+        return;
+    }
+
 	if (c->transfer.state != TRANSFER_IDLE) {
 		// Same player -> replace current pending request 
 		if (strcmp(c->transfer.target_name, player_name) == 0) {
@@ -247,7 +267,7 @@ static void ResourceCommandHandler(
 	c->transfer.remaining = (uint32_t)amount;
 	c->transfer.resource_type = type;
 	
-	strcpy(c->transfer.target_name, player_name);
+	memcpy(c->transfer.target_name, player_name, player_name_length + 1);
 	
 	c->transfer.state = TRANSFER_FIND_TARGET;
 }
