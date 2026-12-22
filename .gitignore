@@ -1,1 +1,18 @@
+# Local configuration and account credentials
+config.cfg
+config.local.cfg
+*.session
+*.token
+
+# Logs and runtime data
+*.log
+logs/
 main.txt
+
+# Build artifacts
+/build/
+/cmake-build-*/
+/out/
+*.exe
+*.obj
+*.o

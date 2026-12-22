@@ -1,4 +1,5 @@
 #include "connection.h"
+#include <errno.h>
 
 int set_nonblocking(Connection *conn)
 {
@@ -44,11 +45,63 @@ int connect_server(const char *ip, unsigned short port)
 
 bool send_packet(Connection *conn, bool enc)
 {
-	if (enc) {
-		EncryptData(conn->data + 4, conn->size - 4, conn->data + 4, ENCRYPTION_KEY);
-	}
-	
-    return send(conn->sock, conn->data, conn->size, 0) == conn->size;
+    size_t sent_total = 0;
+    unsigned int wait_count = 0;
+
+    if (conn == NULL || conn->sock < 0 || conn->size < 4 || conn->size > sizeof(conn->data))
+        return false;
+
+    if (enc) {
+        EncryptData(conn->data + 4, conn->size - 4,
+                    conn->data + 4, ENCRYPTION_KEY);
+    }
+
+    while (sent_total < conn->size) {
+        int sent = send(conn->sock,
+                        (const char *)conn->data + sent_total,
+                        (int)((size_t)conn->size - sent_total), 0);
+        if (sent > 0) {
+            sent_total += (size_t)sent;
+            wait_count = 0;
+            continue;
+        }
+
+        if (sent == 0)
+            return false;
+
+#ifdef _WIN32
+        if (WSAGetLastError() != WSAEWOULDBLOCK)
+            return false;
+#else
+        if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+            return false;
+#endif
+
+        if (++wait_count > 5000)
+            return false;
+
+        {
+            fd_set writable;
+            struct timeval timeout;
+            FD_ZERO(&writable);
+            FD_SET(conn->sock, &writable);
+            timeout.tv_sec = 0;
+            timeout.tv_usec = 1000;
+
+#ifdef _WIN32
+            if (select(0, NULL, &writable, NULL, &timeout) < 0)
+                return false;
+#else
+            if (select(conn->sock + 1, NULL, &writable, NULL, &timeout) < 0) {
+                if (errno == EINTR)
+                    continue;
+                return false;
+            }
+#endif
+        }
+    }
+
+    return true;
 }
 
 void disconnect(Connection *c)

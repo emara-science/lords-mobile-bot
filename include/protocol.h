@@ -61,46 +61,46 @@ void RequsetWorldTeleportItemCount(Connection *c, uint64_t Power);
 
 void RecvLoginError(Connection *c, const uint8_t *data);
 void HandleLoginValidate(Connection *c, const uint8_t *data, uint16_t size);
-void RecvChatMessage(Connection *c, const uint8_t *data);
+void RecvChatMessage(Connection *c, const uint8_t *data, uint16_t size);
 
-void RecvAllBuildData(Connection *c, const uint8_t *data);
+void RecvAllBuildData(Connection *c, const uint8_t *data, uint16_t size);
 
 void RecvItemInfo(Connection *c, const uint8_t *data, uint16_t size);
-void RecvIBuffInfo(Connection *c, const uint8_t *data);
-void RecvMarchData(Connection*, const uint8_t*);
+void RecvIBuffInfo(Connection *c, const uint8_t *data, uint16_t size);
+void RecvMarchData(Connection *c, const uint8_t *data, uint16_t size);
 void RecvLoginRoleInfo(Connection *c, const uint8_t *data, uint16_t size);
 
-void RecvResources(Connection *c, const uint8_t *data);
+void RecvResources(Connection *c, const uint8_t *data, uint16_t size);
 
-void RecvBlackMarket_Data(Connection *c, const uint8_t *data);
-void RecvBlackMarket_Buy(Connection *c, const uint8_t *data);
-void RecvMailInfo(Connection *c, const uint8_t *data);
+void RecvBlackMarket_Data(Connection *c, const uint8_t *data, uint16_t size);
+void RecvBlackMarket_Buy(Connection *c, const uint8_t *data, uint16_t size);
+void RecvMailInfo(Connection *c, const uint8_t *data, uint16_t size);
 
 
 void RecvAllyPoint(Connection *c, const uint8_t *data);
 
 void RecvAllianceHelp(Connection *c, const uint8_t *data);
-void RecvAllianceMemberNeedsHelp(Connection *c, const uint8_t *data);
-void RecvPendingAllianceMembersNeedHelp(Connection *c, const uint8_t *data);
-void RecvAllianceGiftInfo(Connection *c, const uint8_t *data);
+void RecvAllianceMemberNeedsHelp(Connection *c, const uint8_t *data, uint16_t size);
+void RecvPendingAllianceMembersNeedHelp(Connection *c, const uint8_t *data, uint16_t size);
+void RecvAllianceGiftInfo(Connection *c, const uint8_t *data, uint16_t size);
 void RecvRoleUpdateInfo(Connection *, const uint8_t*);
 
 void RecvAllianceGiftOpen(Connection *c, const uint8_t *data);
 void RecvDeleteAllianceGiftBox(Connection*, const uint8_t*);
 
 void RecvBuyItem(Connection *c, const uint8_t *data, uint16_t size);
-void RecvArmyGroupInfo(Connection *c, const uint8_t *data);
+void RecvArmyGroupInfo(Connection *c, const uint8_t *data, uint16_t size);
 void RecvWoundedTroopData(Connection *c, const uint8_t *data);
 
-void RecvRefreshResources(Connection *c, const uint8_t *data);
+void RecvRefreshResources(Connection *c, const uint8_t *data, uint16_t size);
 
 void HeartbeatTick(Connection *c);
 void BlackMarketTick(Connection *c);
 void ShieldTick(Connection *c);
 void AllianceGiftTick(Connection*);
-void RecvAllianceInfo(Connection*, const uint8_t*);
+void RecvAllianceInfo(Connection *c, const uint8_t *data, uint16_t size);
 
-void RecvBuildingQueue(Connection*, const uint8_t*);
+void RecvBuildingQueue(Connection *c, const uint8_t *data, uint16_t size);
 
 void RecvUpdateWatchTowerAddLineInfo(Connection*, const uint8_t*);
 void RecvWatchTowerLineDetail(Connection *c, const uint8_t *data);
@@ -109,11 +109,11 @@ const char *FormatTime(uint32_t totalSecs);
 
 void RecvDarknestBroadcast(Connection *c, const uint8_t *data);
 
-void RecvRallyCountData(Connection*, const uint8_t*);
+void RecvRallyCountData(Connection*, const uint8_t*, uint16_t size);
 
 void DarknestRallyTick(Connection *);
 
-void RecvWarBegin(Connection *c, const uint8_t *data);
+void RecvWarBegin(Connection *c, const uint8_t *data, uint16_t size);
 
 void RecvNPCWallHallData(Connection *c, const uint8_t *data);
 void RecvWallHallTroop(Connection*, const uint8_t*);
@@ -147,7 +147,7 @@ void RecvHelp_Home(Connection *c, const uint8_t *data);
 
 void format_number2(uint64_t num, char *out, size_t size);
 
-void RecvAllianceMemberInfo(Connection *c, const uint8_t *data);
+void RecvAllianceMemberInfo(Connection *c, const uint8_t *data, uint16_t size);
 void RequestAllianceMemberInfo(Connection *c);
 
 #endif

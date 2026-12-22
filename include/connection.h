@@ -173,7 +173,7 @@ typedef struct {
 } ProtocolState;
 
 typedef struct {
-    char player_name[13];
+    char player_name[14];
     char message[1024];
     bool pending;
 } ChatState;

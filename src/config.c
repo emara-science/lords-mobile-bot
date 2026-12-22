@@ -18,6 +18,7 @@
 
 #include "config.h"
 #include <stdlib.h>
+#include <errno.h>
 
 #include <ctype.h>
 
@@ -118,55 +119,98 @@ uint64_t parse_number_u64(const char *str) {
 
 uint64_t parse_number_u64(const char *str);
 
+static bool ParseUnsignedValue(const char *value, uint64_t maximum, uint64_t *result)
+{
+    char *end = NULL;
+    unsigned long long parsed;
+
+    if (value == NULL || result == NULL || value[0] == '\0' || value[0] == '-')
+        return false;
+
+    errno = 0;
+    parsed = strtoull(value, &end, 10);
+    if (errno == ERANGE || end == value || *end != '\0' || parsed > maximum)
+        return false;
+
+    *result = (uint64_t)parsed;
+    return true;
+}
+
+static bool CopyConfigValue(char *dst, size_t dst_size, const char *value)
+{
+    size_t length;
+    if (dst == NULL || value == NULL || dst_size == 0)
+        return false;
+    length = strlen(value);
+    if (length >= dst_size)
+        return false;
+    memcpy(dst, value, length + 1);
+    return true;
+}
+
 static bool ParserConfig(Connection *c, const char *key, const char *value) {
 	// gateway server 
 	if (strcmp(key, "server.addr") == 0) {
-		strncpy(c->gateway_server.addr, value, 16);
-		return true;
-	}
+        return CopyConfigValue(c->gateway_server.addr, sizeof(c->gateway_server.addr), value);
+    }
 	
 	if (strcmp(key, "server.port") == 0) {
-		c->gateway_server.port = (uint16_t)strtoul(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, UINT16_MAX, &parsed) || parsed == 0)
+            return false;
+        c->gateway_server.port = (uint16_t)parsed;
+        return true;
+    }
 	
 	// client version 
 	if (strcmp(key, "client.version_major") == 0) {
-		c->app.version_major = (uint8_t)strtoul(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, UINT8_MAX, &parsed)) return false;
+        c->app.version_major = (uint8_t)parsed;
+        return true;
+    }
 	
 	if (strcmp(key, "client.version_minor") == 0) {
-		c->app.version_minor = (uint8_t)strtoul(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, UINT8_MAX, &parsed)) return false;
+        c->app.version_minor = (uint8_t)parsed;
+        return true;
+    }
 	
 	if (strcmp(key, "client.version_patch") == 0) {
-		c->app.version_patch = (uint16_t)strtoul(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, UINT16_MAX, &parsed)) return false;
+        c->app.version_patch = (uint16_t)parsed;
+        return true;
+    }
 	
 	if (strcmp(key, "client.language_code") == 0) {
-		c->app.language_code = (uint8_t)strtoul(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, UINT8_MAX, &parsed)) return false;
+        c->app.language_code = (uint8_t)parsed;
+        return true;
+    }
 	
 	// login 
 	if (strcmp(key, "account.igg_id") == 0) {
-		c->auth.igg_id = (uint64_t)strtoull(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, INT64_MAX, &parsed)) return false;
+        c->auth.igg_id = (int64_t)parsed;
+        return true;
+    }
 	
 	if (strcmp(key, "account.device_uuid") == 0) {
-		strncpy(c->auth.device_uuid, value, sizeof(c->auth.device_uuid));
-		return true;
-	}
+        return CopyConfigValue(c->auth.device_uuid, sizeof(c->auth.device_uuid), value);
+    }
 	
 	if (strcmp(key, "account.access_key") == 0) {
-		strcpy(c->auth.session, value);
-		c->auth.session_len = (uint16_t)strlen(c->auth.session);
-		return true;
-	}
+        size_t session_length = strlen(value);
+        if (session_length >= sizeof(c->auth.session) || session_length > UINT16_MAX)
+            return false;
+        memcpy(c->auth.session, value, session_length + 1);
+        c->auth.session_len = (uint16_t)session_length;
+        return true;
+    }
 	
 	// command 
 	if (strcmp(key, "command.input") == 0) {
@@ -203,14 +247,9 @@ static bool ParserConfig(Connection *c, const char *key, const char *value) {
 	}
 	
 	if (strcmp(key, "protection.shield_always_on") == 0) {
-		c->protection.enabled = (strcmp(value, "true") == 0);
-		return true;
-	}
-	
-	if (strcmp(key, "protection.shield_always_on") == 0) {
-		c->protection.enabled = (strcmp(value, "true") == 0);
-		return true;
-	}
+        c->protection.shield_always_on = (strcmp(value, "true") == 0);
+        return true;
+    }
 	
 	if (strcmp(key, "protection.shield_on_incoming_attack") == 0) {
 		c->protection.shield_on_incoming_attack = (strcmp(value, "true") == 0);

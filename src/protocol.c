@@ -1,5 +1,6 @@
 #include "protocol.h"
 #include "net_rw.h"
+#include "packet_reader.h"
 #include "connection.h"
 #include "packet_enum.h"
 #include "map_point.h"
@@ -399,38 +400,32 @@ void RequestAllyPoint(Connection *c, const char *name)
 	send_packet(c, true);
 }
 
-void RequestSendChat(Connection *c, uint8_t channel, const char *message) {
-	uint16_t message_len = (uint16_t)strlen(message);
-	
-	c->size = 2;
-	
-	write_u16(c->data + c->size, _MSG_REQUEST_SENDCHAT);
-	c->size += 2;
-	
-	write_u32(c->data + c->size, ++c->protocol.seq_id);
-	c->size += 4;
-	
-	write_u8 (c->data + c->size, channel);
-	c->size += 1;
-	
-	write_u8 (c->data + c->size, 0);
-	c->size += 1;
-	
-	write_u8 (c->data + c->size, 5);
-	c->size += 1;
-	
-	write_u16(c->data + c->size, message_len);
-	c->size += 2;
-	
-	write_raw(c->data + c->size, message, message_len);
-	c->size += message_len;
-	
-	
-	write_u16(c->data, c->size); // update packet size
-	send_packet(c, true);
+void RequestSendChat(Connection *c, uint8_t channel, const char *message)
+{
+    size_t message_len;
+    const size_t fixed_size = 13;
+
+    if (c == NULL || message == NULL)
+        return;
+
+    message_len = strlen(message);
+    if (message_len > UINT16_MAX ||
+        message_len > sizeof(c->data) - fixed_size)
+        return;
+
+    c->size = 2;
+    write_u16(c->data + c->size, _MSG_REQUEST_SENDCHAT); c->size += 2;
+    write_u32(c->data + c->size, ++c->protocol.seq_id); c->size += 4;
+    write_u8(c->data + c->size, channel); c->size += 1;
+    write_u8(c->data + c->size, 0); c->size += 1;
+    write_u8(c->data + c->size, 5); c->size += 1;
+    write_u16(c->data + c->size, (uint16_t)message_len); c->size += 2;
+    write_raw(c->data + c->size, message, (uint32_t)message_len);
+    c->size += (uint16_t)message_len;
+
+    write_u16(c->data, c->size);
+    send_packet(c, true);
 }
-
-
 void RequestViewChat(Connection *c, uint8_t channel, uint8_t prev, int8_t kind, int64_t DataID, int64_t DataTime) {
 	c->size = 2;
 	
@@ -476,55 +471,41 @@ void RequestViewChat(Connection *c, uint8_t channel, uint8_t prev, int8_t kind, 
 	send_packet(c, true);
 }
 
-void RequestSendMail(Connection *c, const char *player_name, const char *subject, const char *message) {
-	uint8_t subject_len = (uint8_t)strlen(subject);
-	uint16_t message_len = (uint16_t)strlen(message);
-	
-	c->size = 2;
-	
-	// packet type 
-	write_u16(c->data + c->size, _MSG_REQUEST_SENDREGMAIL);
-	c->size += 2;
-	
-	// sequence id
-	write_u32(c->data + c->size, ++c->protocol.seq_id);
-	c->size += 4;
-	
-	
-	write_u32(c->data + c->size, 0);
-	c->size += 4;
-	
-	// player name
-	write_raw(c->data + c->size, player_name, 13);
-	c->size += 13;
-	
-	write_u8 (c->data + c->size, 1);
-	c->size += 1;
-	
-	write_u8 (c->data + c->size, subject_len);
-	c->size += 1;
-	
-	write_u16(c->data + c->size, message_len);
-	c->size += 2;
-	
-	write_u8 (c->data + c->size, 0);
-	c->size += 1;
-	
-	
-	write_raw(c->data + c->size, subject, subject_len);
-	c->size += subject_len;
-	
-	write_raw(c->data + c->size, message, message_len);
-	c->size += message_len;
-	
-	
-	write_zero(c->data + c->size, 10);
-	c->size += 10;
-	
-	write_u16(c->data, c->size); // update packet size
-	send_packet(c, true);
-}
+void RequestSendMail(Connection *c, const char *player_name, const char *subject, const char *message)
+{
+    size_t subject_len;
+    size_t message_len;
+    const size_t fixed_size = 40;
 
+    if (c == NULL || player_name == NULL || subject == NULL || message == NULL)
+        return;
+
+    subject_len = strlen(subject);
+    message_len = strlen(message);
+    if (subject_len > UINT8_MAX || message_len > UINT16_MAX ||
+        fixed_size > sizeof(c->data) ||
+        subject_len > sizeof(c->data) - fixed_size ||
+        message_len > sizeof(c->data) - fixed_size - subject_len)
+        return;
+
+    c->size = 2;
+    write_u16(c->data + c->size, _MSG_REQUEST_SENDREGMAIL); c->size += 2;
+    write_u32(c->data + c->size, ++c->protocol.seq_id); c->size += 4;
+    write_u32(c->data + c->size, 0); c->size += 4;
+    write_raw(c->data + c->size, player_name, 13); c->size += 13;
+    write_u8(c->data + c->size, 1); c->size += 1;
+    write_u8(c->data + c->size, (uint8_t)subject_len); c->size += 1;
+    write_u16(c->data + c->size, (uint16_t)message_len); c->size += 2;
+    write_u8(c->data + c->size, 0); c->size += 1;
+    write_raw(c->data + c->size, subject, (uint32_t)subject_len);
+    c->size += (uint16_t)subject_len;
+    write_raw(c->data + c->size, message, (uint32_t)message_len);
+    c->size += (uint16_t)message_len;
+    write_zero(c->data + c->size, 10); c->size += 10;
+
+    write_u16(c->data, c->size);
+    send_packet(c, true);
+}
 void RequestSendMailFmt(Connection *c, const char *player_name, const char *subject, const char *fmt, ...) {
     char buf[4096];  // adjust size as needed
     va_list args;
@@ -1094,141 +1075,95 @@ void HandleLoginValidate(Connection *c, const uint8_t *data, uint16_t size)
 }
 
 
-void RecvChatMessage(Connection *c, const uint8_t *data) {
-	char player_name[13] = {0};
-	char title_name[3] = {0};
-	char str1[20] = {0};
-	char str2[20] = {0};
-	char message[4096] = {0};
-	uint16_t offset = 0;
-	
-	memset(c->chat.player_name, 0,   13);
-	memset(c->chat.message,     0, 4096);
-	
-	
-	printf("RecvChatMessage\n");
-	
-	uint8_t b2 = read_u8(data + offset);
-	offset += 1;
-	
-	printf("b2: %u\n", b2);
-	
-	if (c->app.version_major != 0) {
-		uint8_t num3 = read_u8(data + offset);
-		offset += 1;
-		
-		printf("num3: %u\n", num3);
-	}
-	
-	if (b2 == 0 || b2 == 1) {
-		uint16_t num4 = read_u16(data + offset);
-		offset += 2;
-		printf("num4: %u\n", num4);
-		
-		for (uint16_t i = 0; i < num4; i++) {
-			// talkTime
-			int64_t num5 = read_u64(data + offset);
-			offset += 8;
-			// playID
-			int64_t num6 = read_u64(data + offset);
-			offset += 8;
-			// talkID
-			int64_t num7 = read_u64(data + offset);
-			offset += 8;
-			
-			uint8_t alli_or_king = read_u8(data + offset);
-			offset += 1;
-			uint8_t num8 = read_u8(data + offset);
-			offset += 1;
-			uint16_t pic_id = read_u16(data + offset);
-			offset+= 2;
-			read_bytes(c->chat.player_name, data + offset, 13);
-			offset += 13;
-			uint8_t vip_rank = read_u8(data + offset);
-			offset+= 1;
-			read_bytes(title_name, data + offset, 3);
-			offset += 3;
-			uint8_t special_block_id = read_u8(data + offset);
-			offset += 1;
-			uint8_t title_id = read_u8(data + offset);
-			offset += 1;
-			uint8_t b_have_arabic = read_u8(data + offset);
-			offset += 1;
-			uint16_t num9 = read_u16(data + offset);
-			offset += 2;
-					
-			// printf("playID: %lu\n", num6);
-			// printf("player_name: %s\n", player_name);
-			// printf("vip_rank: %u\n", vip_rank);
-			
-			if (num8 == 108) {
-				int message_talk_kind = 3;
-				uint16_t message_kingdom_id = read_u16(data + offset);
-				offset += 2;
-				
-				read_bytes(str1, data + offset, 3);
-				offset += 3;
-				read_bytes(str2, data + offset, 13);
-				offset += 13;
-				// printf("[%s] %s\n", str1, str2);
-			} else if (num8 == 109) {
-				int message_talk_kind = 0;
-				uint16_t message_emoji_key = read_u16(data + offset);
-				offset += 2;
-				uint16_t message_num10 = read_u16(data + offset);
-				offset += 2;
-						
-				printf("message_emoji_key: %u\n", message_emoji_key);
-				printf("message_num10: %u\n", message_num10);
-			} else if (num8 == 0) {
-				read_bytes(c->chat.message, data + offset, num9);
-				offset += num9;
-				c->chat.message[num9] = '\0';
-				// memcpy(res.player_name, player_name, 13);
-				//p.read_bytes(message, num9);
-			}
-		}
-	}
-	
-	return;
+void RecvChatMessage(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t channel_kind;
+
+    if (c == NULL || data == NULL)
+        return;
+
+    packet_reader_init(&reader, data, size);
+    memset(c->chat.player_name, 0, sizeof(c->chat.player_name));
+    memset(c->chat.message, 0, sizeof(c->chat.message));
+
+    if (!packet_reader_read_u8(&reader, &channel_kind))
+        return;
+
+    if (c->app.version_major != 0 && !packet_reader_skip(&reader, 1))
+        return;
+
+    if (channel_kind == 0 || channel_kind == 1) {
+        uint16_t message_count;
+        if (!packet_reader_read_u16(&reader, &message_count))
+            return;
+
+        for (uint16_t i = 0; i < message_count; ++i) {
+            uint8_t ignored;
+            uint8_t message_kind;
+            uint16_t message_length;
+            char player_name[14] = {0};
+            char message[sizeof(c->chat.message)] = {0};
+
+            if (!packet_reader_skip(&reader, 24) ||
+                !packet_reader_read_u8(&reader, &ignored) ||
+                !packet_reader_read_u8(&reader, &message_kind) ||
+                !packet_reader_skip(&reader, 2) ||
+                !packet_reader_read_bytes(&reader, player_name, 13) ||
+                !packet_reader_skip(&reader, 1 + 3 + 1 + 1 + 1) ||
+                !packet_reader_read_u16(&reader, &message_length))
+                return;
+
+            if (message_kind == 108) {
+                if (!packet_reader_skip(&reader, 18))
+                    return;
+            } else if (message_kind == 109) {
+                if (!packet_reader_skip(&reader, 4))
+                    return;
+            } else if (message_kind == 0) {
+                if ((size_t)message_length >= sizeof(message) ||
+                    !packet_reader_read_bytes(&reader, message, message_length))
+                    return;
+                message[message_length] = '\0';
+                memcpy(c->chat.player_name, player_name, sizeof(c->chat.player_name));
+                memcpy(c->chat.message, message, sizeof(c->chat.message));
+            } else {
+                return;
+            }
+        }
+    }
 }
+void RecvItemInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t state;
+    uint16_t count;
 
+    if (c == NULL || data == NULL)
+        return;
 
-void RecvItemInfo(Connection *c, const uint8_t *data, uint16_t size) {
-	uint16_t off = 0;
-	
-	eMsgState RecvItemState = (eMsgState)read_u8(data + off); off += 1;
-	
-	/*
-	switch (RecvItemState) {
-		case EMS_Begin:
-			printf("Begin item list\n");
-			break;
-		case EMS_End:
-			printf("End item list\n");
-			break;
-		case EMS_BeginAndEnd:
-			printf("Complete item list\n");
-			break;
-		default:
-			break;
-	}*/
-	
-	
-	uint16_t counts = read_u16(data + off); off += 2;
-	
-	printf("items count: %u\n", counts);
-	
-	for (int i = 0; i < counts; i++) {
-		uint16_t item_id       = read_u16(data + off); off += 2;
-		uint16_t item_quantity = read_u16(data + off); off += 2;
-		
-		c->items[item_id].quantity = item_quantity;
-	}
-	
-	c->items_loaded = true;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &state) ||
+        !packet_reader_read_u16(&reader, &count))
+        return;
+
+    (void)state;
+    if ((size_t)count > packet_reader_remaining(&reader) / 4)
+        return;
+
+    for (uint16_t i = 0; i < count; ++i) {
+        uint16_t item_id;
+        uint16_t item_quantity;
+
+        if (!packet_reader_read_u16(&reader, &item_id) ||
+            !packet_reader_read_u16(&reader, &item_quantity))
+            return;
+
+        c->items[item_id].quantity = item_quantity;
+    }
+
+    c->items_loaded = true;
 }
-
 const char *FormatTime(uint32_t totalSecs) {
     static char buffer[64];
     uint32_t secs = totalSecs;
@@ -1256,68 +1191,47 @@ const char *FormatTime(uint32_t totalSecs) {
 }
 
 
-void RecvIBuffInfo(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	c->shield_info.active = false;
-	
-	uint8_t b = read_u8(data + offset); offset +=1;
-	
-	uint64_t end_time = 0;
-	
-	uint64_t remaining = 0;
-	
-	for (int i = 0; i < b; i++) {
-		// quantity 
-		uint16_t num    = read_u16(data + offset); offset += 2;
-		// item id
-		uint16_t itemID = read_u16(data + offset);  offset += 2;
-		// use time
-		uint64_t num2 = read_u64(data + offset); offset += 8;
-		// duration 
-		uint32_t num3 = read_u32(data + offset); offset += 4;
-		
-		switch (itemID) {
-			case SHIELD_4H:
-			case SHIELD_8H:
-			case SHIELD_12H:
-			case SHIELD_1D:
-			case SHIELD_3D:
-			case SHIELD_7D:
-			case SHIELD_14D:
-				end_time  = num2 + num3;
-				remaining = (end_time > c->server_time) ? (end_time - c->server_time) : 0;
-				
-				c->shield_info.active     = true;
-				c->shield_info.item_id    = itemID;
-				c->shield_info.begin_time = num2;
-				c->shield_info.duration   = num3;
-				
-				printf("[INFO] Shield expires in: %s\n", FormatTime(remaining));
-				break;
-		}
-	}
-	
-	c->shield_info.loaded = true;
+void RecvIBuffInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; ShieldInfo updated; uint8_t count;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &count) ||
+        (size_t)count > packet_reader_remaining(&reader) / 16) return;
+    updated = c->shield_info; updated.active = false;
+    for (uint16_t i = 0; i < count; ++i) {
+        uint16_t quantity, item_id; uint64_t begin_time; uint32_t duration;
+        if (!packet_reader_read_u16(&reader, &quantity) ||
+            !packet_reader_read_u16(&reader, &item_id) ||
+            !packet_reader_read_u64(&reader, &begin_time) ||
+            !packet_reader_read_u32(&reader, &duration)) return;
+        (void)quantity;
+        switch (item_id) {
+            case SHIELD_4H: case SHIELD_8H: case SHIELD_12H:
+            case SHIELD_1D: case SHIELD_3D: case SHIELD_7D: case SHIELD_14D:
+                updated.active = true; updated.item_id = item_id;
+                updated.begin_time = begin_time; updated.duration = duration; break;
+            default: break;
+        }
+    }
+    updated.loaded = true; c->shield_info = updated;
+    if (updated.active) {
+        uint64_t end_time = updated.begin_time + updated.duration;
+        uint64_t remaining = end_time > c->server_time ? end_time - c->server_time : 0;
+        printf("[INFO] Shield expires in: %s\n", FormatTime((uint32_t)remaining));
+    }
 }
-
-void RecvMarchData(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	c->player.max_marches     = read_u8(data + offset); offset += 1;
-	c->player.current_marches = read_u8(data + offset); offset += 1;
-	
-	// There is more data include troops and location 
-	
-	printf("RecvMarchData\n");
-	printf("max_marches: %u\n", c->player.max_marches);
-	printf("current_matches: %u\n", c->player.current_marches);
-	
-	// c->transfer.max_marches = c->player.max_marches;
-	
-	return;
+void RecvMarchData(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; uint8_t max_marches, current_marches;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &max_marches) ||
+        !packet_reader_read_u8(&reader, &current_marches) ||
+        current_marches > max_marches) return;
+    c->player.max_marches = max_marches;
+    c->player.current_marches = current_marches;
 }
-
-
 uint16_t RoleAttrLevelUp(const uint8_t *data, int UpdateFlag) {
 	uint16_t offset = 0;
 	
@@ -1357,6 +1271,12 @@ uint16_t RoleAttrLevelUp(const uint8_t *data, int UpdateFlag) {
 
 void RecvLoginRoleInfo(Connection *c, const uint8_t *data, uint16_t size) 
 {
+	/* The fixed portion below consumes 320 bytes, including the 15-byte
+	 * RoleAttrLevelUp block. Validate the complete layout before any read. */
+	if (c == NULL || data == NULL || size < 320) {
+		return;
+	}
+
 	uint16_t offset = 0;
 	
 	// printf("\n\n\n");
@@ -1899,45 +1819,31 @@ void TryEvaluateBlackMarket(Connection *c)
 	EvaluateBlackMarket(c);
 }
 
-void RecvBlackMarket_Buy(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	uint8_t result = read_u8(data + offset); offset++;
-	
-	if (result != 0) {
-		c->market.buy_pending = false;
-		printf("BlackMarket buy failed: %u\n", result);
-		return;
-	}
-	
-	uint8_t new_trade_status = read_u8(data + offset); offset++;
-	uint8_t changed = new_trade_status ^ c->market.trade_status;
-	
-	for (int i = 0; i < 4; i++) 
-	{
-		if (((changed >> i) & 1) == 1) 
-		{
-			printf("Purchased slot %d\n", i);
-			
-			read_u16(data + offset); offset += 2;
-			read_u16(data + offset); offset += 2;
-			
-			uint8_t resource_kind = read_u8(data + offset);
-			offset += 1;
-			
-			uint32_t stock = read_u32(data + offset);
-			offset += 4;
-			
-			printf("resource=%u stock=%u\n", resource_kind, stock);
-		}
-	}
-	
-	c->market.trade_status = new_trade_status;
-	c->market.buy_pending = false;
-	
-	EvaluateBlackMarket(c);
+void RecvBlackMarket_Buy(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; uint8_t result, new_trade_status;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &result)) return;
+    if (result != 0) {
+        c->market.buy_pending = false;
+        printf("BlackMarket buy failed: %u\n", result); return;
+    }
+    if (!packet_reader_read_u8(&reader, &new_trade_status)) return;
+    uint8_t changed = (uint8_t)(new_trade_status ^ c->market.trade_status);
+    for (uint8_t i = 0; i < 4; ++i) if (((changed >> i) & 1U) != 0) {
+        uint16_t item_id, item_count; uint8_t resource_kind; uint32_t stock;
+        if (!packet_reader_read_u16(&reader, &item_id) ||
+            !packet_reader_read_u16(&reader, &item_count) ||
+            !packet_reader_read_u8(&reader, &resource_kind) ||
+            !packet_reader_read_u32(&reader, &stock)) return;
+        (void)item_id; (void)item_count;
+        printf("Purchased slot %u\n", i);
+        printf("resource=%u stock=%u\n", resource_kind, stock);
+    }
+    c->market.trade_status = new_trade_status; c->market.buy_pending = false;
+    EvaluateBlackMarket(c);
 }
-
 void BlackMarketDataLog(Connection *c) {
 	for (int i = 0; i < 4; i++) {
 		printf("item_id:        %u\n", c->market.items[i].item_id);
@@ -1950,48 +1856,30 @@ void BlackMarketDataLog(Connection *c) {
 }
 
 
-void RecvBlackMarket_Data(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	c->market.refresh_time = read_u64(data + offset); offset += 8;
-	c->market.trade_locks  = read_i8( data + offset); offset += 1;
-	c->market.trade_status = read_u8( data + offset); offset += 1;
-	
-	for (int i = 0; i < 4; i++) {
-		c->market.items[i].item_id        = read_u16(data + offset);  offset += 2;
-		c->market.items[i].item_count     = read_u16(data + offset);  offset += 2;
-		c->market.items[i].resource_kind  = read_u8( data + offset);  offset += 1;
-		c->market.items[i].resource_count = read_u32(data + offset);  offset += 4;
-		c->market.items[i].rare           = read_u8( data + offset);  offset += 1;
-		
-		/*
-		printf("\n\n");
-		printf("item_id: %u\n", c->market.items[i].item_id);
-		printf("item_count: %u\n", c->market.items[i].item_count);
-		printf("resource_kind: %u\n", c->market.items[i].resource_kind);
-		printf("resource_count: %u\n", c->market.items[i].resource_count);
-		printf("rare: %u\n", c->market.items[i].rare);
-		*/
-	}
-	
-	c->market.loaded = true;
-	
-	int8_t   extra_data = read_u8(data + offset); offset += 1;
-	uint32_t extra_treasure_id = read_u32(data + offset); offset += 4;
-	
-	// printf("extra_data: %u\n", extra_data);
-	if (extra_data != 1)
-	{
-		
-	}
-	
-	// printf("[MARKET RESET] ");
-	LOGI("Black Market resets in ");
-	format_duration(c->server_time, c->market.refresh_time);
-	
-	TryEvaluateBlackMarket(c);
+void RecvBlackMarket_Data(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; uint64_t refresh_time; uint8_t trade_locks, trade_status, extra_data;
+    uint32_t extra_treasure_id; MarketItem items[4];
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u64(&reader, &refresh_time) ||
+        !packet_reader_read_u8(&reader, &trade_locks) ||
+        !packet_reader_read_u8(&reader, &trade_status)) return;
+    for (size_t i = 0; i < 4; ++i) {
+        if (!packet_reader_read_u16(&reader, &items[i].item_id) ||
+            !packet_reader_read_u16(&reader, &items[i].item_count) ||
+            !packet_reader_read_u8(&reader, &items[i].resource_kind) ||
+            !packet_reader_read_u32(&reader, &items[i].resource_count) ||
+            !packet_reader_read_u8(&reader, &items[i].rare)) return;
+    }
+    if (!packet_reader_read_u8(&reader, &extra_data) ||
+        !packet_reader_read_u32(&reader, &extra_treasure_id)) return;
+    c->market.refresh_time = refresh_time; c->market.trade_locks = trade_locks;
+    c->market.trade_status = trade_status; memcpy(c->market.items, items, sizeof(items));
+    c->market.loaded = true; (void)extra_data; (void)extra_treasure_id;
+    LOGI("Black Market resets in "); format_duration(c->server_time, c->market.refresh_time);
+    TryEvaluateBlackMarket(c);
 }
-
 void ResourcesLog(Connection *c) {
 	char food_str[20];
 	char rock_str[20];
@@ -2013,50 +1901,38 @@ void ResourcesLog(Connection *c) {
 	return;
 }
 
-void RecvResources(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	c->resources.food  = read_u32(data + offset); offset += 4;
-	c->production.food = read_i64(data + offset); offset += 8;
-	
-	c->resources.rock  = read_u32(data + offset); offset += 4;
-	c->production.rock = read_i64(data + offset); offset += 8;
-	
-	c->resources.wood  = read_u32(data + offset); offset += 4;
-	c->production.wood = read_i64(data + offset); offset += 8;
-	
-	c->resources.ore  = read_u32(data + offset); offset += 4;
-	c->production.ore = read_i64(data + offset); offset += 8;
-	
-	c->resources.gold  = read_u32(data + offset); offset += 4;
-	c->production.gold = read_i64(data + offset); offset += 8;
-	
-	// Server time when the resource values were last synchronized.
-    c->resources_last_update = c->server_time;
-    
-	ResourcesLog(c);
-	
-	c->resource_loaded = true;
-	
-	if (c->market.loaded) {
-        EvaluateBlackMarket(c);
-    }
-	return;
+void RecvResources(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; ResourceStock resources; ResourceProduction production;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u32(&reader, &resources.food) ||
+        !packet_reader_read_i64(&reader, &production.food) ||
+        !packet_reader_read_u32(&reader, &resources.rock) ||
+        !packet_reader_read_i64(&reader, &production.rock) ||
+        !packet_reader_read_u32(&reader, &resources.wood) ||
+        !packet_reader_read_i64(&reader, &production.wood) ||
+        !packet_reader_read_u32(&reader, &resources.ore) ||
+        !packet_reader_read_i64(&reader, &production.ore) ||
+        !packet_reader_read_u32(&reader, &resources.gold) ||
+        !packet_reader_read_i64(&reader, &production.gold)) return;
+    c->resources = resources; c->production = production;
+    c->resources_last_update = c->server_time; ResourcesLog(c);
+    c->resource_loaded = true;
+    if (c->market.loaded) EvaluateBlackMarket(c);
 }
-
-
-void RecvRefreshResources(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	c->resources.food  = read_u32(data + offset); offset += 4;
-	c->resources.rock  = read_u32(data + offset); offset += 4;
-	c->resources.wood  = read_u32(data + offset); offset += 4;
-	c->resources.ore   = read_u32(data + offset); offset += 4;
-	c->resources.gold  = read_u32(data + offset); offset += 4;
-	
-	return;
+void RecvRefreshResources(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; ResourceStock resources;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u32(&reader, &resources.food) ||
+        !packet_reader_read_u32(&reader, &resources.rock) ||
+        !packet_reader_read_u32(&reader, &resources.wood) ||
+        !packet_reader_read_u32(&reader, &resources.ore) ||
+        !packet_reader_read_u32(&reader, &resources.gold)) return;
+    c->resources = resources;
 }
-
 bool IsBuilding(uint16_t build_id)
 {
     switch (build_id)
@@ -2141,118 +2017,89 @@ uint32_t GetTradingPostSupplyCapacity(uint8_t level) {
 	return trading_post_supply_capacity[level];
 }
 
-void RecvAllBuildData(Connection *c, const uint8_t *data)
+void RecvAllBuildData(Connection *c, const uint8_t *data, uint16_t size)
 {
-	uint16_t offset = 0;
-	
-	c->building_count = read_u8(data + offset); offset += 1;
-	
-	// printf("building:\n");
-	uint8_t trading_post_lv = 0;
-	
-	for (int i = 0; i < c->building_count; i++) {
-		c->building[i].position_id = read_u16(data + offset); offset += 2;
-		c->building[i].build_id    = read_u16(data + offset); offset += 2;
-		c->building[i].level       = read_u8(data + offset);  offset += 1;
-		
-		if (c->building[i].build_id == 17) {
-			trading_post_lv = c->building[i].level;
-		}
-		
-		// display only building 
-		if (IsBuilding(c->building[i].build_id) == false) continue;
-		
-		// filter 
-		// if (c->building[i].build_id != BUILD_MANOR) continue;
-		
-		/*
-		printf("Building Name: %s\n", GetBuildingName(c->building[i].build_id));
-		printf("Building Pos: %u\n", c->building[i].position_id);
-		printf("Building Level: %u\n", c->building[i].level);
-		
-		printf("\n");
-		*/
-		
-	}
-	
-	c->supply_capacity += GetTradingPostSupplyCapacity(trading_post_lv);
-	
-}
+    PacketReader reader;
+    uint8_t count;
+    uint8_t trading_post_lv = 0;
 
-void RecvMailInfo(Connection *c, const uint8_t *data)
-{
-    uint16_t offset = 0;
+    if (c == NULL || data == NULL)
+        return;
 
-    MailInfo *mail = &c->mail;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &count) ||
+        count > sizeof(c->building) / sizeof(c->building[0]) ||
+        (size_t)count > packet_reader_remaining(&reader) / 5)
+        return;
 
-    memset(mail, 0, sizeof(*mail));
+    for (uint16_t i = 0; i < count; ++i) {
+        BuildingInfo building;
 
-    mail->serial_id = read_u32(data + offset);
-    offset += 4;
+        if (!packet_reader_read_u16(&reader, &building.position_id) ||
+            !packet_reader_read_u16(&reader, &building.build_id) ||
+            !packet_reader_read_u8(&reader, &building.level))
+            return;
 
-    read_u8(data + offset); // b
-    offset += 1;
-
-    mail->send_time = read_u64(data + offset);
-    offset += 8;
-
-    mail->mail_type = read_u8(data + offset);
-    offset += 1;
-
-    mail->reply_id = read_u32(data + offset);
-    offset += 4;
-
-    mail->sender_head = read_u16(data + offset);
-    offset += 2;
-
-    mail->sender_kingdom = read_u16(data + offset);
-    offset += 2;
-
-    memcpy(mail->sender_tag, data + offset, 3);
-    mail->sender_tag[3] = '\0';
-    offset += 3;
-
-    memcpy(mail->sender_name, data + offset, 13);
-    mail->sender_name[13] = '\0';
-    offset += 13;
-
-    mail->extra_flag = read_u8(data + offset);
-    offset += 1;
-
-    uint8_t title_len = read_u8(data + offset);
-    offset += 1;
-
-    uint16_t content_len = read_u16(data + offset);
-    offset += 2;
-
-    mail->attachment_count = read_u8(data + offset);
-    offset += 1;
-
-    for (int i = 0; i < mail->attachment_count; i++) {
-        offset += 5; // KingdomID + ZoneID + PointID
+        c->building[i] = building;
+        if (building.build_id == BUILD_TRADING_POST)
+            trading_post_lv = building.level;
     }
 
-    memcpy(mail->title, data + offset, title_len);
-    offset += title_len;
+    c->building_count = count;
+    c->supply_capacity = GetTradingPostSupplyCapacity(trading_post_lv);
+}
+void RecvMailInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    MailInfo *mail;
+    uint8_t ignored;
+    uint8_t title_length;
+    uint16_t content_length;
 
-    memcpy(mail->content, data + offset, content_len);
+    if (c == NULL || data == NULL)
+        return;
+
+    packet_reader_init(&reader, data, size);
+    mail = &c->mail;
+    memset(mail, 0, sizeof(*mail));
+
+    if (!packet_reader_read_u32(&reader, &mail->serial_id) ||
+        !packet_reader_read_u8(&reader, &ignored) ||
+        !packet_reader_read_u64(&reader, &mail->send_time) ||
+        !packet_reader_read_u8(&reader, &mail->mail_type) ||
+        !packet_reader_read_u32(&reader, &mail->reply_id) ||
+        !packet_reader_read_u16(&reader, &mail->sender_head) ||
+        !packet_reader_read_u16(&reader, &mail->sender_kingdom) ||
+        !packet_reader_read_bytes(&reader, mail->sender_tag, 3) ||
+        !packet_reader_read_bytes(&reader, mail->sender_name, 13) ||
+        !packet_reader_read_u8(&reader, &mail->extra_flag) ||
+        !packet_reader_read_u8(&reader, &title_length) ||
+        !packet_reader_read_u16(&reader, &content_length) ||
+        !packet_reader_read_u8(&reader, &mail->attachment_count))
+        return;
+
+    mail->sender_tag[3] = '\0';
+    mail->sender_name[13] = '\0';
+
+    if ((size_t)title_length >= sizeof(mail->title) ||
+        (size_t)content_length >= sizeof(mail->content) ||
+        (size_t)mail->attachment_count > packet_reader_remaining(&reader) / 5)
+        return;
+
+    if (!packet_reader_skip(&reader, (size_t)mail->attachment_count * 5) ||
+        !packet_reader_read_bytes(&reader, mail->title, title_length) ||
+        !packet_reader_read_bytes(&reader, mail->content, content_length))
+        return;
+
+    mail->title[title_length] = '\0';
+    mail->content[content_length] = '\0';
 
     printf("\n");
-    printf("Sender: [%s] %s\n",
-           mail->sender_tag,
-           mail->sender_name);
-
-    printf("Kingdom: %u\n",
-           mail->sender_kingdom);
-
-    printf("Title: %s\n",
-           mail->title);
-
-    printf("Content: %s\n",
-           mail->content);
+    printf("Sender: [%s] %s\n", mail->sender_tag, mail->sender_name);
+    printf("Kingdom: %u\n", mail->sender_kingdom);
+    printf("Title: %s\n", mail->title);
+    printf("Content: %s\n", mail->content);
 }
-
-
 void RecvAllyPoint(Connection *c, const uint8_t *data)
 {
 	uint16_t offset = 0;
@@ -2304,51 +2151,66 @@ void RecvAllianceHelp(Connection *c, const uint8_t *data) {
 }
 
 
-void RecvAllianceMemberNeedsHelp(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	c->help.record_sn = read_u32(data + offset); offset += 4;
-	c->help.head      = read_u16(data + offset); offset += 2;
-	c->help.rank      = read_u8(data + offset); offset += 1;
-	read_raw(c->help.player_name, data + offset, 13); offset += 13;
-	c->help.help_kind = (HelpKind)read_u8(data + offset); offset += 1;
-	
-	c->help.event_id = read_u16(data + offset); offset += 2;
-	c->help.event_data_lv = read_u8(data + offset); offset += 1;
-	c->help.already_helped = read_u8(data + offset); offset += 1;
-	c->help.help_max = read_u8(data + offset); offset += 1;
-	
-	if (c->alliance.auto_help) {
-		RequestHelpAllianceMember(c, 1, &c->help.record_sn);
-		printf("[GUILD] Sent help to %s\n", c->help.player_name);
-	}
+void RecvAllianceMemberNeedsHelp(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    AllianceHelp help;
+    uint8_t help_kind;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    memset(&help, 0, sizeof(help));
+    if (!packet_reader_read_u32(&reader, &help.record_sn) ||
+        !packet_reader_read_u16(&reader, &help.head) ||
+        !packet_reader_read_u8(&reader, &help.rank) ||
+        !packet_reader_read_bytes(&reader, help.player_name, 13) ||
+        !packet_reader_read_u8(&reader, &help_kind) ||
+        !packet_reader_read_u16(&reader, &help.event_id) ||
+        !packet_reader_read_u8(&reader, &help.event_data_lv) ||
+        !packet_reader_read_u8(&reader, &help.already_helped) ||
+        !packet_reader_read_u8(&reader, &help.help_max)) return;
+    help.help_kind = (HelpKind)help_kind;
+    help.player_name[13] = '\0';
+    c->help = help;
+    if (c->alliance.auto_help) {
+        RequestHelpAllianceMember(c, 1, &c->help.record_sn);
+        printf("[GUILD] Sent help to %s\n", c->help.player_name);
+    }
 }
-
-void RecvPendingAllianceMembersNeedHelp(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	bool do_not_update_ui = read_u8(data + offset); offset += 1;
-	uint8_t count = read_u8(data + offset); offset += 1;
-	
-	for (int i = 0; i < count; i++) {
-		c->help.record_sn = read_u32(data + offset); offset += 4;
-		c->help.head      = read_u16(data + offset); offset += 2;
-		c->help.rank      = read_u8(data + offset); offset += 1;
-		read_raw(c->help.player_name, data + offset, 13); offset += 13;
-		c->help.help_kind = (HelpKind)read_u8(data + offset); offset += 1;
-		c->help.event_id = read_u16(data + offset); offset += 2;
-		c->help.event_data_lv = read_u8(data + offset); offset += 1;
-		c->help.already_helped = read_u8(data + offset); offset += 1;
-		c->help.help_max = read_u8(data + offset); offset += 1;
-		c->help.record_sn_arr[i] = c->help.record_sn;
-	}
-	
-	if (c->alliance.auto_help) {
-		RequestHelpAllianceMember(c, count, c->help.record_sn_arr);
-		printf("[GUILD] Sent help to %u guild members\n", count);
-	}
+void RecvPendingAllianceMembersNeedHelp(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t do_not_update_ui, count;
+    uint32_t records[255];
+    const size_t record_size = 26;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &do_not_update_ui) ||
+        !packet_reader_read_u8(&reader, &count) ||
+        (size_t)count > packet_reader_remaining(&reader) / record_size) return;
+    for (uint16_t i = 0; i < count; ++i) {
+        uint32_t record_sn; uint16_t head, event_id;
+        uint8_t rank, help_kind, event_data_lv, already_helped, help_max;
+        char player_name[14] = {0};
+        if (!packet_reader_read_u32(&reader, &record_sn) ||
+            !packet_reader_read_u16(&reader, &head) ||
+            !packet_reader_read_u8(&reader, &rank) ||
+            !packet_reader_read_bytes(&reader, player_name, 13) ||
+            !packet_reader_read_u8(&reader, &help_kind) ||
+            !packet_reader_read_u16(&reader, &event_id) ||
+            !packet_reader_read_u8(&reader, &event_data_lv) ||
+            !packet_reader_read_u8(&reader, &already_helped) ||
+            !packet_reader_read_u8(&reader, &help_max)) return;
+        records[i] = record_sn;
+        (void)head; (void)rank; (void)help_kind; (void)event_id;
+        (void)event_data_lv; (void)already_helped; (void)help_max;
+    }
+    (void)do_not_update_ui;
+    memcpy(c->help.record_sn_arr, records, (size_t)count * sizeof(records[0]));
+    if (c->alliance.auto_help) {
+        RequestHelpAllianceMember(c, count, c->help.record_sn_arr);
+        printf("[GUILD] Sent help to %u guild members\n", count);
+    }
 }
-
 const char *GiftStatusToString(uint8_t status)
 {
 	switch (status) {
@@ -2359,76 +2221,61 @@ const char *GiftStatusToString(uint8_t status)
 	}
 }
 
-void RecvAllianceGiftInfo(Connection *c, const uint8_t *data) {
-	if (!c->alliance.auto_open_gifts) return;
-	
-	uint16_t offset = 0;
-	
-	eMsgState AllianceGiftState = (eMsgState)read_u8(data + offset); offset += 1;
-	
-	/*
-	switch (AllianceGiftState) {
-		case EMS_Begin:
-			printf("[Gift] Begin list\n");
-			break;
-		case EMS_Null:
-			printf("[Gift] Middle list\n");
-			break;
-		case EMS_End:
-			printf("[Gift] End list\n");
-			break;
-		case EMS_BeginAndEnd:
-			printf("[Gift] Complete list\n");
-			break;
-	}
-	*/
-	
-	uint8_t gift_count = read_u8(data + offset); offset += 1;
-	
-	if (gift_count == 0) return;
-	
-	if (AllianceGiftState == EMS_Begin || AllianceGiftState == EMS_BeginAndEnd) {
-		c->alliance.gift_count = 0;
-		c->alliance.gift_offset = 0;
-		
-		c->alliance.unopened_gift_count = 0;
-	}
-	
-	// update 
-	c->alliance.gift_count += gift_count;
-	
-	for (int i = 0; i < gift_count; i++) {
-		c->alliance.gifts[c->alliance.gift_offset].sn          = read_u32(data + offset); offset += 4;
-		c->alliance.gifts[c->alliance.gift_offset].status      = read_u8(data + offset);  offset += 1;
-		c->alliance.gifts[c->alliance.gift_offset].rcv_time    = read_u64(data + offset); offset += 8;
-		c->alliance.gifts[c->alliance.gift_offset].box_item_id = read_u16(data + offset); offset += 2;
-		c->alliance.gifts[c->alliance.gift_offset].item_id     = read_u16(data + offset); offset += 2;
-		c->alliance.gifts[c->alliance.gift_offset].num         = read_u16(data + offset); offset += 2;
-		c->alliance.gifts[c->alliance.gift_offset].item_rank   = read_u8(data + offset);  offset += 1;
-		read_raw(c->alliance.gifts[c->alliance.gift_offset].player, data + offset, 13); offset += 13;
-		
-		if (c->alliance.gifts[c->alliance.gift_offset].status == 0) {
-			c->alliance.unopened_gift_count++;
-			/*
-			printf("[GIFT] ID %u FROM %s\n",
-				c->alliance.gifts[c->alliance.gift_offset].sn,
-				c->alliance.gifts[c->alliance.gift_offset].player
-			);
-			*/
-			// RequestOpenAllianceGift(c, c->alliance.gifts[c->alliance.gift_offset].sn);
-		}
-		
-		c->alliance.gift_offset++;
-	}
-	
-	if (AllianceGiftState == EMS_End || AllianceGiftState == EMS_BeginAndEnd) {
-		c->alliance.gift_offset = 0;
-		printf("[GIFT] TOTAL COUNT: %u\n", c->alliance.gift_count);
-		
-		printf("[GIFT] UNOPENED COUNT: %u\n", c->alliance.unopened_gift_count);
-	}
-}
+void RecvAllianceGiftInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t state;
+    uint8_t gift_count;
+    const size_t gift_record_size = 33;
 
+    if (c == NULL || data == NULL || !c->alliance.auto_open_gifts)
+        return;
+
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &state) ||
+        !packet_reader_read_u8(&reader, &gift_count))
+        return;
+
+    if (state > EMS_BeginAndEnd ||
+        (size_t)gift_count > packet_reader_remaining(&reader) / gift_record_size)
+        return;
+
+    if (state == EMS_Begin || state == EMS_BeginAndEnd) {
+        c->alliance.gift_count = 0;
+        c->alliance.gift_offset = 0;
+        c->alliance.unopened_gift_count = 0;
+    }
+
+    if ((size_t)c->alliance.gift_offset + gift_count >
+        sizeof(c->alliance.gifts) / sizeof(c->alliance.gifts[0]))
+        return;
+
+    for (uint16_t i = 0; i < gift_count; ++i) {
+        AllianceGift gift = {0};
+        uint64_t receive_time;
+        if (!packet_reader_read_u32(&reader, &gift.sn) ||
+            !packet_reader_read_u8(&reader, &gift.status) ||
+            !packet_reader_read_u64(&reader, &receive_time) ||
+            !packet_reader_read_u16(&reader, &gift.box_item_id) ||
+            !packet_reader_read_u16(&reader, &gift.item_id) ||
+            !packet_reader_read_u16(&reader, &gift.num) ||
+            !packet_reader_read_u8(&reader, &gift.item_rank) ||
+            !packet_reader_read_bytes(&reader, gift.player, sizeof(gift.player)))
+            return;
+
+        gift.rcv_time = (int64_t)receive_time;
+        c->alliance.gifts[c->alliance.gift_offset++] = gift;
+        if (gift.status == 0)
+            c->alliance.unopened_gift_count++;
+    }
+
+    c->alliance.gift_count = c->alliance.gift_offset;
+    if (state == EMS_End || state == EMS_BeginAndEnd) {
+        c->alliance.gift_offset = 0;
+        printf("[GIFT] TOTAL COUNT: %u\n", c->alliance.gift_count);
+        printf("[GIFT] UNOPENED COUNT: %u\n", c->alliance.unopened_gift_count);
+    }
+}
 void RecvAllianceGiftOpen(Connection *c, const uint8_t *data) {
 	uint16_t offset = 0;
 	
@@ -2571,41 +2418,36 @@ void RecvUseItem(Connection *c, const uint8_t *data, uint16_t size) {
 }
 
 
-void RecvAllianceInfo(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-    
-    c->RoleAlliance.Channel = read_u32(data + offset); offset += 4;
-	c->RoleAlliance.Rank = (AllianceRank)read_u8(data + offset); offset += 1;
-	c->RoleAlliance.Apply = read_u8(data + offset); offset += 1;
-	c->RoleAlliance.Money = read_u32(data + offset); offset += 4;
-	
-	return;
-}
-
-void RecvBuildingQueue(Connection *c, const uint8_t *data)
+void RecvAllianceInfo(Connection *c, const uint8_t *data, uint16_t size)
 {
-	uint16_t offset = 0;
-	
-	
-	uint8_t queue_build_type = read_u8(data + offset); offset += 1;
-	uint16_t position = read_u16(data + offset); offset += 2;
-	uint16_t build_id = read_u16(data + offset); offset += 2;
-	uint8_t level = read_u8(data + offset); offset += 1;
-	uint64_t start_time = read_u64(data + offset); offset += 8;
-	uint32_t total_time = read_u32(data + offset); offset += 4;
-	
-	
-	return;
-	
-	printf("queue_build_type: %u\n", queue_build_type);
-	printf("position: %u\n", position);
-	printf("build_id: %u\n", build_id);
-	printf("level: %u\n", level);
-	printf("start_time: %lu\n", start_time);
-	printf("total_time: %u\n", total_time);
-	
+    PacketReader reader; AllianceInfo info; uint8_t rank;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u32(&reader, &info.Channel) ||
+        !packet_reader_read_u8(&reader, &rank) ||
+        !packet_reader_read_u8(&reader, &info.Apply) ||
+        !packet_reader_read_u32(&reader, &info.Money)) return;
+    info.Rank = (AllianceRank)rank;
+    c->RoleAlliance = info;
 }
-
+void RecvBuildingQueue(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t queue_build_type, level;
+    uint16_t position, build_id;
+    uint64_t start_time;
+    uint32_t total_time;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &queue_build_type) ||
+        !packet_reader_read_u16(&reader, &position) ||
+        !packet_reader_read_u16(&reader, &build_id) ||
+        !packet_reader_read_u8(&reader, &level) ||
+        !packet_reader_read_u64(&reader, &start_time) ||
+        !packet_reader_read_u32(&reader, &total_time)) return;
+    (void)queue_build_type; (void)position; (void)build_id;
+    (void)level; (void)start_time; (void)total_time;
+}
 typedef enum
 {
 	EWATCHTOWER_LINE_TARGET_CAPITAL,
@@ -3040,33 +2882,33 @@ void RecvArmyGroupInfoLog(Connection *c) {
 	
 }
 
-void RecvArmyGroupInfo(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	for (int index = 0; index < 4; index++) {
-		c->troop.infantry[index] = read_u32(data + offset); offset += 4;
-		c->troop.total += c->troop.infantry[index];
-	}
-	
-	for (int index = 0; index < 4; index++) {
-		c->troop.ranged[index] = read_u32(data + offset); offset += 4;
-		c->troop.total += c->troop.ranged[index];
-	}
-	
-	for (int index = 0; index < 4; index++) {
-		c->troop.cavalry[index] = read_u32(data + offset); offset += 4;
-		c->troop.total += c->troop.cavalry[index];
-	}
-	
-	for (int index = 0; index < 4; index++) {
-		c->troop.siege[index] = read_u32(data + offset); offset += 4;
-		c->troop.total += c->troop.siege[index];
-	}
-	
-	c->troop.loaded = true;
-	
-	// RecvArmyGroupInfoLog(c);
-	return;
+void RecvArmyGroupInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader r;
+    uint32_t parsed[16];
+    uint64_t total = 0;
+
+    if (c == NULL || data == NULL || size < sizeof(parsed))
+        return;
+
+    packet_reader_init(&r, data, size);
+    for (size_t i = 0; i < 16; ++i) {
+        if (!packet_reader_read_u32(&r, &parsed[i]))
+            return;
+        total += parsed[i];
+    }
+
+    if (total > UINT32_MAX)
+        return;
+
+    /* Commit only after the complete fixed-size troop block is validated. */
+    for (size_t i = 0; i < 4; ++i) c->troop.infantry[i] = parsed[i];
+    for (size_t i = 0; i < 4; ++i) c->troop.ranged[i] = parsed[4 + i];
+    for (size_t i = 0; i < 4; ++i) c->troop.cavalry[i] = parsed[8 + i];
+    for (size_t i = 0; i < 4; ++i) c->troop.siege[i] = parsed[12 + i];
+
+    c->troop.total = (uint32_t)total;
+    c->troop.loaded = true;
 }
 
 static const uint32_t troop_might[4] = {
@@ -3269,56 +3111,56 @@ void DarknestRallyTick(Connection *c)
 }
 
 
-void RecvRallyCountData(Connection *c, const uint8_t *data)
+void RecvRallyCountData(Connection *c, const uint8_t *data, uint16_t size)
 {
-	uint16_t offset = 0;
-	
-	// ally_rally_count: number of rallies opened by our alliance (e.g., darknest, fort, wonder, turf attacks).
-	c->rally_status.active_rally_count = read_u32(data + offset);
-	offset += 4;
-	
-	// enemy_rally_count: number of rallies opened against our alliance by enemy (targeting fort, wonder, turf, etc.).
-	c->rally_status.being_rally_count = read_u32(data + offset);
-	offset += 4;
-	
-	printf("ActiveRally: %u\n", c->rally_status.active_rally_count);
-	printf("BeingRally: %u\n",  c->rally_status.being_rally_count);
-	
-	// No active or incoming rallies.
-	if (c->rally_status.active_rally_count == 0 && c->rally_status.being_rally_count == 0) {
-		return;
-	}
-	
-	// RequestRallyDetail(c, 0, 0);
-	// printf("RequestWarHallListDetail\n");
-	
-	// Fetch All rallies 
-	// RequestRallyList(c);
-	return;
+    PacketReader r;
+    uint32_t active_count, incoming_count;
+
+    if (c == NULL || data == NULL || size < 8)
+        return;
+
+    packet_reader_init(&r, data, size);
+    if (!packet_reader_read_u32(&r, &active_count) ||
+        !packet_reader_read_u32(&r, &incoming_count))
+        return;
+
+    c->rally_status.active_rally_count = active_count;
+    c->rally_status.being_rally_count = incoming_count;
+
+    printf("ActiveRally: %u\n", active_count);
+    printf("BeingRally: %u\n", incoming_count);
+
+    if (active_count == 0 && incoming_count == 0)
+        return;
+
+    /* Rally detail requests remain intentionally disabled. */
 }
 
 
-void RecvWarBegin(Connection *c, const uint8_t *data)
+void RecvWarBegin(Connection *c, const uint8_t *data, uint16_t size)
 {
-	uint16_t offset = 0;
-	char tmpS[13];
-	
-	uint8_t b = read_u8(data + offset); offset += 1;
-	
-	// War rally initiated by ally
-	if (b == 0) {
-		printf("[NOTICE] Rally Initiated!\n");
-		return;
-	}
-	
-	// war rally initiated by enemy
-	if (b == 1) {
-		read_raw(tmpS, data + offset, 13);
-		offset += 13;
-		
-		printf("[WARNING] %s declared on your ally!\n", tmpS);
-		return;
-	}
+    PacketReader r;
+    uint8_t kind;
+    char tmpS[14] = {0};
+
+    if (c == NULL || data == NULL || size < 1)
+        return;
+
+    packet_reader_init(&r, data, size);
+    if (!packet_reader_read_u8(&r, &kind))
+        return;
+
+    if (kind == 0) {
+        printf("[NOTICE] Rally Initiated!\n");
+        return;
+    }
+
+    if (kind == 1) {
+        if (!packet_reader_read_bytes(&r, tmpS, 13))
+            return;
+        tmpS[13] = '\0';
+        printf("[WARNING] %s declared on your ally!\n", tmpS);
+    }
 }
 
 /*
@@ -3946,115 +3788,46 @@ void RecvNPCWallHallData(Connection *c, const uint8_t *data)
 
 #include "tech_research.h"
 
-void RecvTechnologyInfo(Connection *c, const uint8_t *data, uint16_t size) {
-	uint16_t offset = 0;
-	
-	uint16_t researchTech = read_u16(data + offset); offset += 2;
-	
-	read_u8(data + offset); offset += 1;
-	
-	int64_t num = read_u64(data + offset); offset += 8;
-	
-	uint32_t totalTime = read_u32(data + offset); offset += 4;
-	
-	/*
-	printf("\n\nRecvTechnologyInfo\n");
-	
-	printf("researchTech: %u\n", researchTech);
-	
-	printf("num: %ld\n", num);
-	
-	printf("totalTime: %u\n", totalTime);
-	*/
-	
-	
-	uint8_t AllTechData[1024];
-	read_raw(AllTechData, data + offset, 200); offset += 150;
-	
-	// uint8_t level = GetTechLevel(c->technology.data, TECH_BIGGER_BAGS_I);
-	
-	
-	const TechInfo *bag1 = GetTechInfo(TECH_BIGGER_BAGS_I);
-	const TechInfo *bag2 = GetTechInfo(TECH_BIGGER_BAGS_II);
-	const TechInfo *bag3 = GetTechInfo(TECH_BIGGER_BAGS_III);
-	
-	uint8_t lv1 = GetTechLevel(AllTechData, TECH_BIGGER_BAGS_I);
-	uint8_t lv2 = GetTechLevel(AllTechData, TECH_BIGGER_BAGS_II);
-	uint8_t lv3 = GetTechLevel(AllTechData, TECH_BIGGER_BAGS_III);
-	
-	/*
-	if (bag1) {
-		printf("%s Lv.%u: +%.1f%%\n", bag1->name, lv1, bag1->value[lv1]);
-		c->supply_capacity += bag1->value[lv1];
-	}
-	
-	if (bag2) {
-		printf("%s Lv.%u: +%.1f%%\n", bag3->name, lv2, bag2->value[lv2]);
-		c->supply_capacity += bag2->value[lv2];
-	}
-	
-	if (bag3) {
-		printf("%s Lv.%u: +%.1f%%\n", bag3->name, lv3, bag3->value[lv3]);
-		c->supply_capacity += bag3->value[lv3];
-	}
-	
-	
-	printf("Supply Capacity: %u\n", c->supply_capacity);
-	*/
-	
-	/*
-	
-	uint16_t tech_id = 1;
-	
-	for (size_t i = 0; i < 200; i++) {
-		uint8_t b = AllTechData[i];
-		
-		uint8_t level1 = b & 0x0F;         // Odd TechID
-		uint8_t level2 = (b >> 4) & 0x0F;  // Even TechID
-		
-		const TechInfo *bag1 = GetTechInfo(tech_id);
-	
-		
-		printf("%s Lv.%u\n", 
-			bag1->name,
-			level1
-		);
-		
-		tech_id++;
-		
-		const TechInfo *bag3 = GetTechInfo(tech_id);
-		
-		printf("%s Lv.%u\n",
-			bag3->name,
-			level2
-		);
-		
-		tech_id++;
-    
-	}
-	
-	*/
-	
-	
-	/*
-	printf("%u\n", GetTechLevel(AllTechData, 1));
-	printf("%u\n", GetTechLevel(AllTechData, 2));
-	printf("%u\n", GetTechLevel(AllTechData, 280));
-	*/
-	//printf("\n\n");
+void RecvTechnologyInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint16_t research_tech;
+    uint8_t ignored;
+    uint64_t finish_time;
+    uint32_t total_time;
+    uint8_t all_tech_data[200];
+
+    if (c == NULL || data == NULL)
+        return;
+
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u16(&reader, &research_tech) ||
+        !packet_reader_read_u8(&reader, &ignored) ||
+        !packet_reader_read_u64(&reader, &finish_time) ||
+        !packet_reader_read_u32(&reader, &total_time) ||
+        !packet_reader_read_bytes(&reader, all_tech_data, sizeof(all_tech_data)))
+        return;
+
+    (void)research_tech;
+    (void)ignored;
+    (void)finish_time;
+    (void)total_time;
+
+    const TechInfo *bag1 = GetTechInfo(TECH_BIGGER_BAGS_I);
+    const TechInfo *bag2 = GetTechInfo(TECH_BIGGER_BAGS_II);
+    const TechInfo *bag3 = GetTechInfo(TECH_BIGGER_BAGS_III);
+
+    uint8_t lv1 = GetTechLevel(all_tech_data, TECH_BIGGER_BAGS_I);
+    uint8_t lv2 = GetTechLevel(all_tech_data, TECH_BIGGER_BAGS_II);
+    uint8_t lv3 = GetTechLevel(all_tech_data, TECH_BIGGER_BAGS_III);
+
+    (void)bag1;
+    (void)bag2;
+    (void)bag3;
+    (void)lv1;
+    (void)lv2;
+    (void)lv3;
 }
-
-/*
-Debug log
-Buy Item by gems
-Withdraw Squad
-seq_id: 24
-Type: 1
-Key: 2
-ItemId: 1001
-Qty: 1
-*/
-
 void RecvAddConflictLine(Connection *c, const uint8_t *data) {
 	// Protection disabled.
 	if (!c->protection.enabled) return;
@@ -4347,97 +4120,62 @@ void RecvHelp_Home(Connection *c, const uint8_t *data) {
 	}		
 }
 
-void RecvAllianceMemberInfo(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	// printf("RecvAllianceMember()\n");
-	
-	uint8_t b  = read_u8(data + offset);  offset += 1;
-	uint8_t b2 = read_u8(data + offset);  offset += 1;
-	uint8_t b3 = read_u8(data + offset);  offset += 1;
-	
-	// printf("RecvAllianceMember(type=%u, finished=%u, count=%u)\n", b, b2, b3);
-	
-	if (b != 0 && b != 2)
-	{
-		// printf("RecvAllianceMember: unknown type %u\n", b);
-		return;
-	}
-	
-	if (b == 0) 
-	{
-		/* Start of a new full member list */
-		if (c->alliance_member.data_finished) {
-			c->alliance_member.recv_index = 0;
-			c->alliance_member.count = 0;
-		}
-		
-		c->alliance_member.count += b3;
-		
-		for (uint8_t i = 0; i < b3 && c->alliance_member.recv_index < MAX_ALLIANCE_MEMBER; i++)
-		{
-			
-			AllianceMember *m = &c->alliance_member.member[c->alliance_member.recv_index];
-			
-			m->user_id         = read_i64(data + offset);  offset += 8;
-			m->head            = read_u16(data + offset);  offset += 2;
-			
-			read_raw(m->name, data + offset, 13); offset += 13;
-			m->rank            = read_u8(data + offset);   offset += 1;
-			m->power           = read_u64(data + offset);  offset += 8;
-			m->troop_kill_num  = read_u64(data + offset);  offset += 8;
-			m->logout_time     = read_i64(data + offset);  offset += 8;
-			m->white_list_flag = read_u8(data + offset);   offset += 1;
-			c->alliance_member.recv_index++;
-			
-			// if (m->white_list_flag == 0) continue;
-			
-			/*
-			printf("user_id: %ld\n", m->user_id);
-			// printf("head: %u\n",     m->head);
-			printf("name: %s\n",     m->name);
-			// printf("rank: %u\n",     m->rank);
-			// printf("power: %lu\n",   m->power);
-			// printf("troop_kill_num: %lu\n", m->troop_kill_num);
-			// printf("logout_time: %ld\n", m->logout_time);
-			printf("white_list_flag: %u\n", m->white_list_flag);
-			printf("\n");
-			*/
-		}
-	} else if (b == 2) {
-		for (int i = 0; i < (int)b3; i++) 
-		{
-			AllianceMember tmp;
-			
-			tmp.user_id         = read_i64(data + offset); offset += 8;
-			tmp.head            = read_u16(data + offset); offset += 2;
-			read_raw(tmp.name, data + offset, 13);         offset += 13;
-			tmp.rank            = read_u8(data + offset);  offset += 1;
-			tmp.power           = read_u64(data + offset); offset += 8;
-			tmp.troop_kill_num  = read_u64(data + offset); offset += 8;
-			tmp.logout_time     = read_i64(data + offset); offset += 8;
-			tmp.white_list_flag = read_u8(data + offset);  offset += 1;
-			
-			for (int j = 0; j < MAX_ALLIANCE_MEMBER; j++)
-			{
-				if (c->alliance_member.member[j].user_id == tmp.user_id)
-				{
-					c->alliance_member.member[j] = tmp;
-					
-					printf("Updated member: %s (%lld)\n", tmp.name, (long long)tmp.user_id);
-					
-					break;
-				}
-			}
-		}
-	}
-	
-	
-	c->alliance_member.data_finished = b2;
-	
-	if (b2 == 1)
-	{
-		c->alliance_member.recv_index = 0;
-	}
-	
+void RecvAllianceMemberInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t kind, finished, count;
+    AllianceMember parsed[UINT8_MAX];
+    const size_t record_size = 49;
+
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &kind) ||
+        !packet_reader_read_u8(&reader, &finished) ||
+        !packet_reader_read_u8(&reader, &count)) return;
+
+    if ((kind != 0 && kind != 2) ||
+        (size_t)count > packet_reader_remaining(&reader) / record_size) return;
+
+    for (uint16_t i = 0; i < count; ++i) {
+        AllianceMember *member = &parsed[i];
+        memset(member, 0, sizeof(*member));
+        if (!packet_reader_read_i64(&reader, &member->user_id) ||
+            !packet_reader_read_u16(&reader, &member->head) ||
+            !packet_reader_read_bytes(&reader, member->name, 13) ||
+            !packet_reader_read_u8(&reader, &member->rank) ||
+            !packet_reader_read_u64(&reader, &member->power) ||
+            !packet_reader_read_u64(&reader, &member->troop_kill_num) ||
+            !packet_reader_read_i64(&reader, &member->logout_time) ||
+            !packet_reader_read_u8(&reader, &member->white_list_flag)) return;
+        member->name[13] = '\0';
+    }
+
+    if (kind == 0) {
+        uint16_t start_index = c->alliance_member.data_finished ? 0 :
+                               c->alliance_member.recv_index;
+        uint16_t current_count = c->alliance_member.data_finished ? 0 :
+                                 c->alliance_member.count;
+        if ((size_t)start_index + count > MAX_ALLIANCE_MEMBER ||
+            (unsigned int)current_count + count > UINT8_MAX) return;
+
+        if (c->alliance_member.data_finished) {
+            c->alliance_member.recv_index = 0;
+            c->alliance_member.count = 0;
+        }
+        for (uint16_t i = 0; i < count; ++i)
+            c->alliance_member.member[c->alliance_member.recv_index++] = parsed[i];
+        c->alliance_member.count = (uint8_t)(c->alliance_member.count + count);
+    } else {
+        for (uint16_t i = 0; i < count; ++i) {
+            for (size_t j = 0; j < MAX_ALLIANCE_MEMBER; ++j) {
+                if (c->alliance_member.member[j].user_id == parsed[i].user_id) {
+                    c->alliance_member.member[j] = parsed[i];
+                    break;
+                }
+            }
+        }
+    }
+
+    c->alliance_member.data_finished = finished;
+    if (finished == 1) c->alliance_member.recv_index = 0;
 }

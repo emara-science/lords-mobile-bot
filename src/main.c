@@ -170,9 +170,9 @@ void ProcessConnection(Connection *c)
 			s->packet_type = read_u16(s->buffer + s->parse_pos + 2);
 			
 			if (s->packet_size < 4 || s->packet_size > BUFFER_SIZE) {
-				s->parse_pos += 4;
-				continue;
-			}
+                LOGE("Invalid packet length: %u\n", s->packet_size);
+                return;
+            }
 			
 			if (s->read_pos - s->parse_pos < s->packet_size) {
 				break;
@@ -210,7 +210,7 @@ void ProcessConnection(Connection *c)
 					c->server_time = read_u64(s->buffer + s->parse_pos + 4);
 					break;
 				case _MSG_RESP_CHATMESSAGE: 
-					RecvChatMessage(c, s->buffer + s->parse_pos + 4);
+					RecvChatMessage(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					
 					command_handler(c, c->chat.player_name, c->chat.message);
 					
@@ -242,10 +242,10 @@ void ProcessConnection(Connection *c)
 					RecvItemInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_BUFFINFO: 
-					RecvIBuffInfo(c, s->buffer + s->parse_pos + 4);
+					RecvIBuffInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_MARCH_MARCHEVENTDATA:
-					RecvMarchData(c, s->buffer + s->parse_pos + 4);
+					RecvMarchData(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_LOGIN_ROLEINFO: 
 					RecvLoginRoleInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
@@ -261,26 +261,26 @@ void ProcessConnection(Connection *c)
 					LOGI("Gems: %u\n", c->player.gems);
 					break;
 				case _MSG_RESP_UPDATE_RESOURCEAMOUNT: 
-					RecvRefreshResources(c, s->buffer + s->parse_pos + 4);
+					RecvRefreshResources(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_RESOURCEINFO: 
-					RecvResources(c, s->buffer + s->parse_pos + 4);
+					RecvResources(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_BLACKMARKET_DATA: 
-					RecvBlackMarket_Data(c, s->buffer + s->parse_pos + 4);
+					RecvBlackMarket_Data(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_BLACKMARKET_BUY:
-					RecvBlackMarket_Buy(c, s->buffer + s->parse_pos + 4);
+					RecvBlackMarket_Buy(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_LOGIN_VERIFY_SESSION: 
 					// dump_data("verify_session", "", s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					// printf("_MSG_RESP_LOGIN_VERIFY_SESSION\n");
 					break;
 				case _MSG_RESP_BUILDINGINFO: 
-					RecvAllBuildData(c, s->buffer + s->parse_pos + 4);
+					RecvAllBuildData(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_MAILINFO: 
-					RecvMailInfo(c, s->buffer + s->parse_pos + 4);
+					RecvMailInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					
 					command_handler(c, c->mail.sender_name, c->mail.content);
 					
@@ -296,13 +296,13 @@ void ProcessConnection(Connection *c)
 					// RecvAllianceHelp(c, s->buffer + s->parse_pos + 4);
 					break;
 				case 0xB26:
-					RecvAllianceMemberNeedsHelp(c, s->buffer + s->parse_pos + 4);
+					RecvAllianceMemberNeedsHelp(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case 0x0B23:
-					RecvPendingAllianceMembersNeedHelp(c, s->buffer + s->parse_pos + 4);
+					RecvPendingAllianceMembersNeedHelp(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case 0x0B2F: 
-					RecvAllianceGiftInfo(c, s->buffer + s->parse_pos + 4);
+					RecvAllianceGiftInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case 0x0b33: 
 					RecvDeleteAllianceGiftBox(c, s->buffer + s->parse_pos + 4);
@@ -322,10 +322,10 @@ void ProcessConnection(Connection *c)
 					// dump_data("_MSG_RESP_WORLD_TELEPORT_ITEM", "", s->buffer + s->parse_pos + 4, s->packet_size + 4);
 					break;
 				case _MSG_REQUEST_ALLIANCE_INFO:
-					RecvAllianceInfo(c, s->buffer + s->parse_pos + 4);
+					RecvAllianceInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_BUILDINGEVENT: 
-					RecvBuildingQueue(c, s->buffer + s->parse_pos + 4);
+					RecvBuildingQueue(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_UPDATEWATCHTOWER_ADDLINE:
 					RecvUpdateWatchTowerAddLineInfo(c, s->buffer + s->parse_pos + 4);
@@ -339,13 +339,13 @@ void ProcessConnection(Connection *c)
 					RecvDarknestBroadcast(c, s->buffer + s->parse_pos + 4);
 					break;
 				case _MSG_RESP_ARMYGROUPINFO_: 
-					RecvArmyGroupInfo(c, s->buffer + s->parse_pos + 4);
+					RecvArmyGroupInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_WATCHTOWER_LINEDETAIL: 
 					// RecvWatchTowerLineDetail(c, s->buffer + s->parse_pos + 4);
 					break;
 				case _MSG_RESP_WARHALL_INITLIST: 
-					RecvRallyCountData(c, s->buffer + s->parse_pos + 4);
+					RecvRallyCountData(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_NPC_WARHALL_UPDATE_LISTELE: 
 					RecvNPCWallHallData(c, s->buffer + s->parse_pos + 4);
@@ -356,7 +356,7 @@ void ProcessConnection(Connection *c)
 					// dump_data("_MSG_RESP_NPC_WARHALL_INIT_LISTDETAIL", "", s->buffer + s->parse_pos + 4, s->packet_size + 4);
 					break;
 				case _MSG_RESP_BROCAST_WAR_BEGIN: 
-					RecvWarBegin(c, s->buffer + s->parse_pos + 4);
+					RecvWarBegin(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_WARHALL_UPDATE_LISTDETAIL:
 					RecvWallHallTroop(c, s->buffer + s->parse_pos + 4);
@@ -380,7 +380,7 @@ void ProcessConnection(Connection *c)
 					// dump_data("_MSG_RESP_JOINED_RALLYDATA", "", s->buffer + s->parse_pos + 4, s->packet_size + 4);
 					break;
 				case _MSG_RESP_RESEARCHINFO:
-					RecvTechnologyInfo(c, s->buffer + s->parse_pos + 4, s->packet_size + 4);
+					RecvTechnologyInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					// dump_data("_MSG_RESP_RESEARCHINFO", "", s->buffer + s->parse_pos + 4, s->packet_size + 4);
 					break;
 				case _MSG_RESP_ADDCONFLICT_LINE: 
@@ -399,7 +399,7 @@ void ProcessConnection(Connection *c)
 					RecvHelp_Home(c, s->buffer + s->parse_pos + 4);
 					break;
 				case _MSG_RESP_ALLIANCE_MEMBERINFO: 
-					RecvAllianceMemberInfo(c, s->buffer + s->parse_pos + 4);
+					RecvAllianceMemberInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					// dump_data("_MSG_RESP_ALLIANCE_MEMBERINFO", "", s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				default:
