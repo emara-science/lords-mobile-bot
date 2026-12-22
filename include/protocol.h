@@ -67,7 +67,7 @@ void RecvAllBuildData(Connection *c, const uint8_t *data, uint16_t size);
 
 void RecvItemInfo(Connection *c, const uint8_t *data, uint16_t size);
 void RecvIBuffInfo(Connection *c, const uint8_t *data, uint16_t size);
-void RecvMarchData(Connection*, const uint8_t*);
+void RecvMarchData(Connection *c, const uint8_t *data, uint16_t size);
 void RecvLoginRoleInfo(Connection *c, const uint8_t *data, uint16_t size);
 
 void RecvResources(Connection *c, const uint8_t *data, uint16_t size);
