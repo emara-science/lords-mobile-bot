@@ -147,7 +147,7 @@ void RecvHelp_Home(Connection *c, const uint8_t *data);
 
 void format_number2(uint64_t num, char *out, size_t size);
 
-void RecvAllianceMemberInfo(Connection *c, const uint8_t *data);
+void RecvAllianceMemberInfo(Connection *c, const uint8_t *data, uint16_t size);
 void RequestAllianceMemberInfo(Connection *c);
 
 #endif
