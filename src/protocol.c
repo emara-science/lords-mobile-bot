@@ -2145,51 +2145,64 @@ void RecvAllianceHelp(Connection *c, const uint8_t *data) {
 }
 
 
-void RecvAllianceMemberNeedsHelp(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	c->help.record_sn = read_u32(data + offset); offset += 4;
-	c->help.head      = read_u16(data + offset); offset += 2;
-	c->help.rank      = read_u8(data + offset); offset += 1;
-	read_raw(c->help.player_name, data + offset, 13); offset += 13;
-	c->help.help_kind = (HelpKind)read_u8(data + offset); offset += 1;
-	
-	c->help.event_id = read_u16(data + offset); offset += 2;
-	c->help.event_data_lv = read_u8(data + offset); offset += 1;
-	c->help.already_helped = read_u8(data + offset); offset += 1;
-	c->help.help_max = read_u8(data + offset); offset += 1;
-	
-	if (c->alliance.auto_help) {
-		RequestHelpAllianceMember(c, 1, &c->help.record_sn);
-		printf("[GUILD] Sent help to %s\n", c->help.player_name);
-	}
+void RecvAllianceMemberNeedsHelp(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    AllianceHelp help;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    memset(&help, 0, sizeof(help));
+    if (!packet_reader_read_u32(&reader, &help.record_sn) ||
+        !packet_reader_read_u16(&reader, &help.head) ||
+        !packet_reader_read_u8(&reader, &help.rank) ||
+        !packet_reader_read_bytes(&reader, help.player_name, 13) ||
+        !packet_reader_read_u8(&reader, (uint8_t *)&help.help_kind) ||
+        !packet_reader_read_u16(&reader, &help.event_id) ||
+        !packet_reader_read_u8(&reader, &help.event_data_lv) ||
+        !packet_reader_read_u8(&reader, &help.already_helped) ||
+        !packet_reader_read_u8(&reader, &help.help_max)) return;
+    help.player_name[13] = '\0';
+    c->help = help;
+    if (c->alliance.auto_help) {
+        RequestHelpAllianceMember(c, 1, &c->help.record_sn);
+        printf("[GUILD] Sent help to %s\n", c->help.player_name);
+    }
 }
-
-void RecvPendingAllianceMembersNeedHelp(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	bool do_not_update_ui = read_u8(data + offset); offset += 1;
-	uint8_t count = read_u8(data + offset); offset += 1;
-	
-	for (int i = 0; i < count; i++) {
-		c->help.record_sn = read_u32(data + offset); offset += 4;
-		c->help.head      = read_u16(data + offset); offset += 2;
-		c->help.rank      = read_u8(data + offset); offset += 1;
-		read_raw(c->help.player_name, data + offset, 13); offset += 13;
-		c->help.help_kind = (HelpKind)read_u8(data + offset); offset += 1;
-		c->help.event_id = read_u16(data + offset); offset += 2;
-		c->help.event_data_lv = read_u8(data + offset); offset += 1;
-		c->help.already_helped = read_u8(data + offset); offset += 1;
-		c->help.help_max = read_u8(data + offset); offset += 1;
-		c->help.record_sn_arr[i] = c->help.record_sn;
-	}
-	
-	if (c->alliance.auto_help) {
-		RequestHelpAllianceMember(c, count, c->help.record_sn_arr);
-		printf("[GUILD] Sent help to %u guild members\n", count);
-	}
+void RecvPendingAllianceMembersNeedHelp(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t do_not_update_ui, count;
+    uint32_t records[255];
+    const size_t record_size = 26;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &do_not_update_ui) ||
+        !packet_reader_read_u8(&reader, &count) ||
+        (size_t)count > packet_reader_remaining(&reader) / record_size) return;
+    for (uint16_t i = 0; i < count; ++i) {
+        uint32_t record_sn; uint16_t head, event_id;
+        uint8_t rank, help_kind, event_data_lv, already_helped, help_max;
+        char player_name[14] = {0};
+        if (!packet_reader_read_u32(&reader, &record_sn) ||
+            !packet_reader_read_u16(&reader, &head) ||
+            !packet_reader_read_u8(&reader, &rank) ||
+            !packet_reader_read_bytes(&reader, player_name, 13) ||
+            !packet_reader_read_u8(&reader, &help_kind) ||
+            !packet_reader_read_u16(&reader, &event_id) ||
+            !packet_reader_read_u8(&reader, &event_data_lv) ||
+            !packet_reader_read_u8(&reader, &already_helped) ||
+            !packet_reader_read_u8(&reader, &help_max)) return;
+        records[i] = record_sn;
+        (void)head; (void)rank; (void)help_kind; (void)event_id;
+        (void)event_data_lv; (void)already_helped; (void)help_max;
+    }
+    (void)do_not_update_ui;
+    memcpy(c->help.record_sn_arr, records, (size_t)count * sizeof(records[0]));
+    if (c->alliance.auto_help) {
+        RequestHelpAllianceMember(c, count, c->help.record_sn_arr);
+        printf("[GUILD] Sent help to %u guild members\n", count);
+    }
 }
-
 const char *GiftStatusToString(uint8_t status)
 {
 	switch (status) {
@@ -2397,41 +2410,35 @@ void RecvUseItem(Connection *c, const uint8_t *data, uint16_t size) {
 }
 
 
-void RecvAllianceInfo(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-    
-    c->RoleAlliance.Channel = read_u32(data + offset); offset += 4;
-	c->RoleAlliance.Rank = (AllianceRank)read_u8(data + offset); offset += 1;
-	c->RoleAlliance.Apply = read_u8(data + offset); offset += 1;
-	c->RoleAlliance.Money = read_u32(data + offset); offset += 4;
-	
-	return;
-}
-
-void RecvBuildingQueue(Connection *c, const uint8_t *data)
+void RecvAllianceInfo(Connection *c, const uint8_t *data, uint16_t size)
 {
-	uint16_t offset = 0;
-	
-	
-	uint8_t queue_build_type = read_u8(data + offset); offset += 1;
-	uint16_t position = read_u16(data + offset); offset += 2;
-	uint16_t build_id = read_u16(data + offset); offset += 2;
-	uint8_t level = read_u8(data + offset); offset += 1;
-	uint64_t start_time = read_u64(data + offset); offset += 8;
-	uint32_t total_time = read_u32(data + offset); offset += 4;
-	
-	
-	return;
-	
-	printf("queue_build_type: %u\n", queue_build_type);
-	printf("position: %u\n", position);
-	printf("build_id: %u\n", build_id);
-	printf("level: %u\n", level);
-	printf("start_time: %lu\n", start_time);
-	printf("total_time: %u\n", total_time);
-	
+    PacketReader reader; AllianceInfo info;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u32(&reader, &info.Channel) ||
+        !packet_reader_read_u8(&reader, (uint8_t *)&info.Rank) ||
+        !packet_reader_read_u8(&reader, &info.Apply) ||
+        !packet_reader_read_u32(&reader, &info.Money)) return;
+    c->RoleAlliance = info;
 }
-
+void RecvBuildingQueue(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t queue_build_type, level;
+    uint16_t position, build_id;
+    uint64_t start_time;
+    uint32_t total_time;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &queue_build_type) ||
+        !packet_reader_read_u16(&reader, &position) ||
+        !packet_reader_read_u16(&reader, &build_id) ||
+        !packet_reader_read_u8(&reader, &level) ||
+        !packet_reader_read_u64(&reader, &start_time) ||
+        !packet_reader_read_u32(&reader, &total_time)) return;
+    (void)queue_build_type; (void)position; (void)build_id;
+    (void)level; (void)start_time; (void)total_time;
+}
 typedef enum
 {
 	EWATCHTOWER_LINE_TARGET_CAPITAL,
