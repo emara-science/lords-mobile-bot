@@ -296,10 +296,10 @@ void ProcessConnection(Connection *c)
 					// RecvAllianceHelp(c, s->buffer + s->parse_pos + 4);
 					break;
 				case 0xB26:
-					RecvAllianceMemberNeedsHelp(c, s->buffer + s->parse_pos + 4);
+					RecvAllianceMemberNeedsHelp(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case 0x0B23:
-					RecvPendingAllianceMembersNeedHelp(c, s->buffer + s->parse_pos + 4);
+					RecvPendingAllianceMembersNeedHelp(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case 0x0B2F: 
 					RecvAllianceGiftInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
@@ -322,10 +322,10 @@ void ProcessConnection(Connection *c)
 					// dump_data("_MSG_RESP_WORLD_TELEPORT_ITEM", "", s->buffer + s->parse_pos + 4, s->packet_size + 4);
 					break;
 				case _MSG_REQUEST_ALLIANCE_INFO:
-					RecvAllianceInfo(c, s->buffer + s->parse_pos + 4);
+					RecvAllianceInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_BUILDINGEVENT: 
-					RecvBuildingQueue(c, s->buffer + s->parse_pos + 4);
+					RecvBuildingQueue(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_UPDATEWATCHTOWER_ADDLINE:
 					RecvUpdateWatchTowerAddLineInfo(c, s->buffer + s->parse_pos + 4);
