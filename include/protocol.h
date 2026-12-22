@@ -66,14 +66,14 @@ void RecvChatMessage(Connection *c, const uint8_t *data, uint16_t size);
 void RecvAllBuildData(Connection *c, const uint8_t *data, uint16_t size);
 
 void RecvItemInfo(Connection *c, const uint8_t *data, uint16_t size);
-void RecvIBuffInfo(Connection *c, const uint8_t *data);
+void RecvIBuffInfo(Connection *c, const uint8_t *data, uint16_t size);
 void RecvMarchData(Connection*, const uint8_t*);
 void RecvLoginRoleInfo(Connection *c, const uint8_t *data, uint16_t size);
 
-void RecvResources(Connection *c, const uint8_t *data);
+void RecvResources(Connection *c, const uint8_t *data, uint16_t size);
 
-void RecvBlackMarket_Data(Connection *c, const uint8_t *data);
-void RecvBlackMarket_Buy(Connection *c, const uint8_t *data);
+void RecvBlackMarket_Data(Connection *c, const uint8_t *data, uint16_t size);
+void RecvBlackMarket_Buy(Connection *c, const uint8_t *data, uint16_t size);
 void RecvMailInfo(Connection *c, const uint8_t *data, uint16_t size);
 
 
@@ -92,7 +92,7 @@ void RecvBuyItem(Connection *c, const uint8_t *data, uint16_t size);
 void RecvArmyGroupInfo(Connection *c, const uint8_t *data);
 void RecvWoundedTroopData(Connection *c, const uint8_t *data);
 
-void RecvRefreshResources(Connection *c, const uint8_t *data);
+void RecvRefreshResources(Connection *c, const uint8_t *data, uint16_t size);
 
 void HeartbeatTick(Connection *c);
 void BlackMarketTick(Connection *c);
