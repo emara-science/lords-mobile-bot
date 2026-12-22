@@ -61,7 +61,7 @@ void RequsetWorldTeleportItemCount(Connection *c, uint64_t Power);
 
 void RecvLoginError(Connection *c, const uint8_t *data);
 void HandleLoginValidate(Connection *c, const uint8_t *data, uint16_t size);
-void RecvChatMessage(Connection *c, const uint8_t *data);
+void RecvChatMessage(Connection *c, const uint8_t *data, uint16_t size);
 
 void RecvAllBuildData(Connection *c, const uint8_t *data);
 
@@ -74,7 +74,7 @@ void RecvResources(Connection *c, const uint8_t *data);
 
 void RecvBlackMarket_Data(Connection *c, const uint8_t *data);
 void RecvBlackMarket_Buy(Connection *c, const uint8_t *data);
-void RecvMailInfo(Connection *c, const uint8_t *data);
+void RecvMailInfo(Connection *c, const uint8_t *data, uint16_t size);
 
 
 void RecvAllyPoint(Connection *c, const uint8_t *data);
