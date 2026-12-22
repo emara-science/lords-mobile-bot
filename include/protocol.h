@@ -80,8 +80,8 @@ void RecvMailInfo(Connection *c, const uint8_t *data, uint16_t size);
 void RecvAllyPoint(Connection *c, const uint8_t *data);
 
 void RecvAllianceHelp(Connection *c, const uint8_t *data);
-void RecvAllianceMemberNeedsHelp(Connection *c, const uint8_t *data);
-void RecvPendingAllianceMembersNeedHelp(Connection *c, const uint8_t *data);
+void RecvAllianceMemberNeedsHelp(Connection *c, const uint8_t *data, uint16_t size);
+void RecvPendingAllianceMembersNeedHelp(Connection *c, const uint8_t *data, uint16_t size);
 void RecvAllianceGiftInfo(Connection *c, const uint8_t *data, uint16_t size);
 void RecvRoleUpdateInfo(Connection *, const uint8_t*);
 
