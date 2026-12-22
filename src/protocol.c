@@ -3127,8 +3127,8 @@ void RecvRallyCountData(Connection *c, const uint8_t *data, uint16_t size)
     c->rally_status.active_rally_count = active_count;
     c->rally_status.being_rally_count = incoming_count;
 
-    printf("ActiveRally: %u\\n", active_count);
-    printf("BeingRally: %u\\n", incoming_count);
+    printf("ActiveRally: %u\n", active_count);
+    printf("BeingRally: %u\n", incoming_count);
 
     if (active_count == 0 && incoming_count == 0)
         return;
@@ -3151,15 +3151,15 @@ void RecvWarBegin(Connection *c, const uint8_t *data, uint16_t size)
         return;
 
     if (kind == 0) {
-        printf("[NOTICE] Rally Initiated!\\n");
+        printf("[NOTICE] Rally Initiated!\n");
         return;
     }
 
     if (kind == 1) {
         if (!packet_reader_read_bytes(&r, tmpS, 13))
             return;
-        tmpS[13] = '\\0';
-        printf("[WARNING] %s declared on your ally!\\n", tmpS);
+        tmpS[13] = '\0';
+        printf("[WARNING] %s declared on your ally!\n", tmpS);
     }
 }
 
