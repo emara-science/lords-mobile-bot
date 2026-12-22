@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build -DBUILD_TESTING=ON
+        run: cmake -S . -B build -DBUILD_TESTING=ON -DSEALBOT_ENABLE_SANITIZERS=ON
       - name: Build
         run: cmake --build build --parallel
       - name: Test
