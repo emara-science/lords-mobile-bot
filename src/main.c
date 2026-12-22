@@ -242,10 +242,10 @@ void ProcessConnection(Connection *c)
 					RecvItemInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_BUFFINFO: 
-					RecvIBuffInfo(c, s->buffer + s->parse_pos + 4);
+					RecvIBuffInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_MARCH_MARCHEVENTDATA:
-					RecvMarchData(c, s->buffer + s->parse_pos + 4);
+					RecvMarchData(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_LOGIN_ROLEINFO: 
 					RecvLoginRoleInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
@@ -261,16 +261,16 @@ void ProcessConnection(Connection *c)
 					LOGI("Gems: %u\n", c->player.gems);
 					break;
 				case _MSG_RESP_UPDATE_RESOURCEAMOUNT: 
-					RecvRefreshResources(c, s->buffer + s->parse_pos + 4);
+					RecvRefreshResources(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_RESOURCEINFO: 
-					RecvResources(c, s->buffer + s->parse_pos + 4);
+					RecvResources(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_BLACKMARKET_DATA: 
-					RecvBlackMarket_Data(c, s->buffer + s->parse_pos + 4);
+					RecvBlackMarket_Data(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_BLACKMARKET_BUY:
-					RecvBlackMarket_Buy(c, s->buffer + s->parse_pos + 4);
+					RecvBlackMarket_Buy(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_LOGIN_VERIFY_SESSION: 
 					// dump_data("verify_session", "", s->buffer + s->parse_pos + 4, s->packet_size - 4);
