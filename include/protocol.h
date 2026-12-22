@@ -98,9 +98,9 @@ void HeartbeatTick(Connection *c);
 void BlackMarketTick(Connection *c);
 void ShieldTick(Connection *c);
 void AllianceGiftTick(Connection*);
-void RecvAllianceInfo(Connection*, const uint8_t*);
+void RecvAllianceInfo(Connection *c, const uint8_t *data, uint16_t size);
 
-void RecvBuildingQueue(Connection*, const uint8_t*);
+void RecvBuildingQueue(Connection *c, const uint8_t *data, uint16_t size);
 
 void RecvUpdateWatchTowerAddLineInfo(Connection*, const uint8_t*);
 void RecvWatchTowerLineDetail(Connection *c, const uint8_t *data);
