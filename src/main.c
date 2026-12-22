@@ -339,13 +339,13 @@ void ProcessConnection(Connection *c)
 					RecvDarknestBroadcast(c, s->buffer + s->parse_pos + 4);
 					break;
 				case _MSG_RESP_ARMYGROUPINFO_: 
-					RecvArmyGroupInfo(c, s->buffer + s->parse_pos + 4);
+					RecvArmyGroupInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_WATCHTOWER_LINEDETAIL: 
 					// RecvWatchTowerLineDetail(c, s->buffer + s->parse_pos + 4);
 					break;
 				case _MSG_RESP_WARHALL_INITLIST: 
-					RecvRallyCountData(c, s->buffer + s->parse_pos + 4);
+					RecvRallyCountData(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_NPC_WARHALL_UPDATE_LISTELE: 
 					RecvNPCWallHallData(c, s->buffer + s->parse_pos + 4);
@@ -356,7 +356,7 @@ void ProcessConnection(Connection *c)
 					// dump_data("_MSG_RESP_NPC_WARHALL_INIT_LISTDETAIL", "", s->buffer + s->parse_pos + 4, s->packet_size + 4);
 					break;
 				case _MSG_RESP_BROCAST_WAR_BEGIN: 
-					RecvWarBegin(c, s->buffer + s->parse_pos + 4);
+					RecvWarBegin(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_WARHALL_UPDATE_LISTDETAIL:
 					RecvWallHallTroop(c, s->buffer + s->parse_pos + 4);
