@@ -89,7 +89,7 @@ void RecvAllianceGiftOpen(Connection *c, const uint8_t *data);
 void RecvDeleteAllianceGiftBox(Connection*, const uint8_t*);
 
 void RecvBuyItem(Connection *c, const uint8_t *data, uint16_t size);
-void RecvArmyGroupInfo(Connection *c, const uint8_t *data);
+void RecvArmyGroupInfo(Connection *c, const uint8_t *data, uint16_t size);
 void RecvWoundedTroopData(Connection *c, const uint8_t *data);
 
 void RecvRefreshResources(Connection *c, const uint8_t *data, uint16_t size);
@@ -109,11 +109,11 @@ const char *FormatTime(uint32_t totalSecs);
 
 void RecvDarknestBroadcast(Connection *c, const uint8_t *data);
 
-void RecvRallyCountData(Connection*, const uint8_t*);
+void RecvRallyCountData(Connection*, const uint8_t*, uint16_t size);
 
 void DarknestRallyTick(Connection *);
 
-void RecvWarBegin(Connection *c, const uint8_t *data);
+void RecvWarBegin(Connection *c, const uint8_t *data, uint16_t size);
 
 void RecvNPCWallHallData(Connection *c, const uint8_t *data);
 void RecvWallHallTroop(Connection*, const uint8_t*);
