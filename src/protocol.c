@@ -1153,41 +1153,37 @@ void RecvChatMessage(Connection *c, const uint8_t *data, uint16_t size)
         }
     }
 }
-void RecvItemInfo(Connection *c, const uint8_t *data, uint16_t size) {
-	uint16_t off = 0;
-	
-	eMsgState RecvItemState = (eMsgState)read_u8(data + off); off += 1;
-	
-	/*
-	switch (RecvItemState) {
-		case EMS_Begin:
-			printf("Begin item list\n");
-			break;
-		case EMS_End:
-			printf("End item list\n");
-			break;
-		case EMS_BeginAndEnd:
-			printf("Complete item list\n");
-			break;
-		default:
-			break;
-	}*/
-	
-	
-	uint16_t counts = read_u16(data + off); off += 2;
-	
-	printf("items count: %u\n", counts);
-	
-	for (int i = 0; i < counts; i++) {
-		uint16_t item_id       = read_u16(data + off); off += 2;
-		uint16_t item_quantity = read_u16(data + off); off += 2;
-		
-		c->items[item_id].quantity = item_quantity;
-	}
-	
-	c->items_loaded = true;
-}
+void RecvItemInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t state;
+    uint16_t count;
 
+    if (c == NULL || data == NULL)
+        return;
+
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &state) ||
+        !packet_reader_read_u16(&reader, &count))
+        return;
+
+    (void)state;
+    if ((size_t)count > packet_reader_remaining(&reader) / 4)
+        return;
+
+    for (uint16_t i = 0; i < count; ++i) {
+        uint16_t item_id;
+        uint16_t item_quantity;
+
+        if (!packet_reader_read_u16(&reader, &item_id) ||
+            !packet_reader_read_u16(&reader, &item_quantity))
+            return;
+
+        c->items[item_id].quantity = item_quantity;
+    }
+
+    c->items_loaded = true;
+}
 const char *FormatTime(uint32_t totalSecs) {
     static char buffer[64];
     uint32_t secs = totalSecs;
