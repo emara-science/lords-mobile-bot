@@ -4114,97 +4114,62 @@ void RecvHelp_Home(Connection *c, const uint8_t *data) {
 	}		
 }
 
-void RecvAllianceMemberInfo(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	// printf("RecvAllianceMember()\n");
-	
-	uint8_t b  = read_u8(data + offset);  offset += 1;
-	uint8_t b2 = read_u8(data + offset);  offset += 1;
-	uint8_t b3 = read_u8(data + offset);  offset += 1;
-	
-	// printf("RecvAllianceMember(type=%u, finished=%u, count=%u)\n", b, b2, b3);
-	
-	if (b != 0 && b != 2)
-	{
-		// printf("RecvAllianceMember: unknown type %u\n", b);
-		return;
-	}
-	
-	if (b == 0) 
-	{
-		/* Start of a new full member list */
-		if (c->alliance_member.data_finished) {
-			c->alliance_member.recv_index = 0;
-			c->alliance_member.count = 0;
-		}
-		
-		c->alliance_member.count += b3;
-		
-		for (uint8_t i = 0; i < b3 && c->alliance_member.recv_index < MAX_ALLIANCE_MEMBER; i++)
-		{
-			
-			AllianceMember *m = &c->alliance_member.member[c->alliance_member.recv_index];
-			
-			m->user_id         = read_i64(data + offset);  offset += 8;
-			m->head            = read_u16(data + offset);  offset += 2;
-			
-			read_raw(m->name, data + offset, 13); offset += 13;
-			m->rank            = read_u8(data + offset);   offset += 1;
-			m->power           = read_u64(data + offset);  offset += 8;
-			m->troop_kill_num  = read_u64(data + offset);  offset += 8;
-			m->logout_time     = read_i64(data + offset);  offset += 8;
-			m->white_list_flag = read_u8(data + offset);   offset += 1;
-			c->alliance_member.recv_index++;
-			
-			// if (m->white_list_flag == 0) continue;
-			
-			/*
-			printf("user_id: %ld\n", m->user_id);
-			// printf("head: %u\n",     m->head);
-			printf("name: %s\n",     m->name);
-			// printf("rank: %u\n",     m->rank);
-			// printf("power: %lu\n",   m->power);
-			// printf("troop_kill_num: %lu\n", m->troop_kill_num);
-			// printf("logout_time: %ld\n", m->logout_time);
-			printf("white_list_flag: %u\n", m->white_list_flag);
-			printf("\n");
-			*/
-		}
-	} else if (b == 2) {
-		for (int i = 0; i < (int)b3; i++) 
-		{
-			AllianceMember tmp;
-			
-			tmp.user_id         = read_i64(data + offset); offset += 8;
-			tmp.head            = read_u16(data + offset); offset += 2;
-			read_raw(tmp.name, data + offset, 13);         offset += 13;
-			tmp.rank            = read_u8(data + offset);  offset += 1;
-			tmp.power           = read_u64(data + offset); offset += 8;
-			tmp.troop_kill_num  = read_u64(data + offset); offset += 8;
-			tmp.logout_time     = read_i64(data + offset); offset += 8;
-			tmp.white_list_flag = read_u8(data + offset);  offset += 1;
-			
-			for (int j = 0; j < MAX_ALLIANCE_MEMBER; j++)
-			{
-				if (c->alliance_member.member[j].user_id == tmp.user_id)
-				{
-					c->alliance_member.member[j] = tmp;
-					
-					printf("Updated member: %s (%lld)\n", tmp.name, (long long)tmp.user_id);
-					
-					break;
-				}
-			}
-		}
-	}
-	
-	
-	c->alliance_member.data_finished = b2;
-	
-	if (b2 == 1)
-	{
-		c->alliance_member.recv_index = 0;
-	}
-	
+void RecvAllianceMemberInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader;
+    uint8_t kind, finished, count;
+    AllianceMember parsed[UINT8_MAX];
+    const size_t record_size = 49;
+
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &kind) ||
+        !packet_reader_read_u8(&reader, &finished) ||
+        !packet_reader_read_u8(&reader, &count)) return;
+
+    if ((kind != 0 && kind != 2) ||
+        (size_t)count > packet_reader_remaining(&reader) / record_size) return;
+
+    for (uint16_t i = 0; i < count; ++i) {
+        AllianceMember *member = &parsed[i];
+        memset(member, 0, sizeof(*member));
+        if (!packet_reader_read_i64(&reader, &member->user_id) ||
+            !packet_reader_read_u16(&reader, &member->head) ||
+            !packet_reader_read_bytes(&reader, member->name, 13) ||
+            !packet_reader_read_u8(&reader, &member->rank) ||
+            !packet_reader_read_u64(&reader, &member->power) ||
+            !packet_reader_read_u64(&reader, &member->troop_kill_num) ||
+            !packet_reader_read_i64(&reader, &member->logout_time) ||
+            !packet_reader_read_u8(&reader, &member->white_list_flag)) return;
+        member->name[13] = '\0';
+    }
+
+    if (kind == 0) {
+        uint16_t start_index = c->alliance_member.data_finished ? 0 :
+                               c->alliance_member.recv_index;
+        uint16_t current_count = c->alliance_member.data_finished ? 0 :
+                                 c->alliance_member.count;
+        if ((size_t)start_index + count > MAX_ALLIANCE_MEMBER ||
+            (unsigned int)current_count + count > UINT8_MAX) return;
+
+        if (c->alliance_member.data_finished) {
+            c->alliance_member.recv_index = 0;
+            c->alliance_member.count = 0;
+        }
+        for (uint16_t i = 0; i < count; ++i)
+            c->alliance_member.member[c->alliance_member.recv_index++] = parsed[i];
+        c->alliance_member.count = (uint8_t)(c->alliance_member.count + count);
+    } else {
+        for (uint16_t i = 0; i < count; ++i) {
+            for (size_t j = 0; j < MAX_ALLIANCE_MEMBER; ++j) {
+                if (c->alliance_member.member[j].user_id == parsed[i].user_id) {
+                    c->alliance_member.member[j] = parsed[i];
+                    break;
+                }
+            }
+        }
+    }
+
+    c->alliance_member.data_finished = finished;
+    if (finished == 1) c->alliance_member.recv_index = 0;
 }
