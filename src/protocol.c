@@ -2149,6 +2149,7 @@ void RecvAllianceMemberNeedsHelp(Connection *c, const uint8_t *data, uint16_t si
 {
     PacketReader reader;
     AllianceHelp help;
+    uint8_t help_kind;
     if (c == NULL || data == NULL) return;
     packet_reader_init(&reader, data, size);
     memset(&help, 0, sizeof(help));
@@ -2156,11 +2157,12 @@ void RecvAllianceMemberNeedsHelp(Connection *c, const uint8_t *data, uint16_t si
         !packet_reader_read_u16(&reader, &help.head) ||
         !packet_reader_read_u8(&reader, &help.rank) ||
         !packet_reader_read_bytes(&reader, help.player_name, 13) ||
-        !packet_reader_read_u8(&reader, (uint8_t *)&help.help_kind) ||
+        !packet_reader_read_u8(&reader, &help_kind) ||
         !packet_reader_read_u16(&reader, &help.event_id) ||
         !packet_reader_read_u8(&reader, &help.event_data_lv) ||
         !packet_reader_read_u8(&reader, &help.already_helped) ||
         !packet_reader_read_u8(&reader, &help.help_max)) return;
+    help.help_kind = (HelpKind)help_kind;
     help.player_name[13] = '\0';
     c->help = help;
     if (c->alliance.auto_help) {
@@ -2412,13 +2414,14 @@ void RecvUseItem(Connection *c, const uint8_t *data, uint16_t size) {
 
 void RecvAllianceInfo(Connection *c, const uint8_t *data, uint16_t size)
 {
-    PacketReader reader; AllianceInfo info;
+    PacketReader reader; AllianceInfo info; uint8_t rank;
     if (c == NULL || data == NULL) return;
     packet_reader_init(&reader, data, size);
     if (!packet_reader_read_u32(&reader, &info.Channel) ||
-        !packet_reader_read_u8(&reader, (uint8_t *)&info.Rank) ||
+        !packet_reader_read_u8(&reader, &rank) ||
         !packet_reader_read_u8(&reader, &info.Apply) ||
         !packet_reader_read_u32(&reader, &info.Money)) return;
+    info.Rank = (AllianceRank)rank;
     c->RoleAlliance = info;
 }
 void RecvBuildingQueue(Connection *c, const uint8_t *data, uint16_t size)
