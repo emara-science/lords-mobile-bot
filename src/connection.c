@@ -48,7 +48,7 @@ bool send_packet(Connection *conn, bool enc)
     size_t sent_total = 0;
     unsigned int wait_count = 0;
 
-    if (conn == NULL || conn->sock < 0 || conn->size < 4)
+    if (conn == NULL || conn->sock < 0 || conn->size < 4 || conn->size > sizeof(conn->data))
         return false;
 
     if (enc) {
