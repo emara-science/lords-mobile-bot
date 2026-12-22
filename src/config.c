@@ -18,6 +18,7 @@
 
 #include "config.h"
 #include <stdlib.h>
+#include <errno.h>
 
 #include <ctype.h>
 
@@ -118,6 +119,23 @@ uint64_t parse_number_u64(const char *str) {
 
 uint64_t parse_number_u64(const char *str);
 
+static bool ParseUnsignedValue(const char *value, uint64_t maximum, uint64_t *result)
+{
+    char *end = NULL;
+    unsigned long long parsed;
+
+    if (value == NULL || result == NULL || value[0] == '\0' || value[0] == '-')
+        return false;
+
+    errno = 0;
+    parsed = strtoull(value, &end, 10);
+    if (errno == ERANGE || end == value || *end != '\0' || parsed > maximum)
+        return false;
+
+    *result = (uint64_t)parsed;
+    return true;
+}
+
 static bool CopyConfigValue(char *dst, size_t dst_size, const char *value)
 {
     size_t length;
@@ -137,36 +155,49 @@ static bool ParserConfig(Connection *c, const char *key, const char *value) {
     }
 	
 	if (strcmp(key, "server.port") == 0) {
-		c->gateway_server.port = (uint16_t)strtoul(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, UINT16_MAX, &parsed) || parsed == 0)
+            return false;
+        c->gateway_server.port = (uint16_t)parsed;
+        return true;
+    }
 	
 	// client version 
 	if (strcmp(key, "client.version_major") == 0) {
-		c->app.version_major = (uint8_t)strtoul(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, UINT8_MAX, &parsed)) return false;
+        c->app.version_major = (uint8_t)parsed;
+        return true;
+    }
 	
 	if (strcmp(key, "client.version_minor") == 0) {
-		c->app.version_minor = (uint8_t)strtoul(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, UINT8_MAX, &parsed)) return false;
+        c->app.version_minor = (uint8_t)parsed;
+        return true;
+    }
 	
 	if (strcmp(key, "client.version_patch") == 0) {
-		c->app.version_patch = (uint16_t)strtoul(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, UINT16_MAX, &parsed)) return false;
+        c->app.version_patch = (uint16_t)parsed;
+        return true;
+    }
 	
 	if (strcmp(key, "client.language_code") == 0) {
-		c->app.language_code = (uint8_t)strtoul(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, UINT8_MAX, &parsed)) return false;
+        c->app.language_code = (uint8_t)parsed;
+        return true;
+    }
 	
 	// login 
 	if (strcmp(key, "account.igg_id") == 0) {
-		c->auth.igg_id = (uint64_t)strtoull(value, NULL, 10);
-		return true;
-	}
+        uint64_t parsed;
+        if (!ParseUnsignedValue(value, INT64_MAX, &parsed)) return false;
+        c->auth.igg_id = (int64_t)parsed;
+        return true;
+    }
 	
 	if (strcmp(key, "account.device_uuid") == 0) {
         return CopyConfigValue(c->auth.device_uuid, sizeof(c->auth.device_uuid), value);
