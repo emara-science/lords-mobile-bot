@@ -277,7 +277,7 @@ void ProcessConnection(Connection *c)
 					// printf("_MSG_RESP_LOGIN_VERIFY_SESSION\n");
 					break;
 				case _MSG_RESP_BUILDINGINFO: 
-					RecvAllBuildData(c, s->buffer + s->parse_pos + 4);
+					RecvAllBuildData(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_MAILINFO: 
 					RecvMailInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
@@ -302,7 +302,7 @@ void ProcessConnection(Connection *c)
 					RecvPendingAllianceMembersNeedHelp(c, s->buffer + s->parse_pos + 4);
 					break;
 				case 0x0B2F: 
-					RecvAllianceGiftInfo(c, s->buffer + s->parse_pos + 4);
+					RecvAllianceGiftInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case 0x0b33: 
 					RecvDeleteAllianceGiftBox(c, s->buffer + s->parse_pos + 4);
@@ -380,7 +380,7 @@ void ProcessConnection(Connection *c)
 					// dump_data("_MSG_RESP_JOINED_RALLYDATA", "", s->buffer + s->parse_pos + 4, s->packet_size + 4);
 					break;
 				case _MSG_RESP_RESEARCHINFO:
-					RecvTechnologyInfo(c, s->buffer + s->parse_pos + 4, s->packet_size + 4);
+					RecvTechnologyInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					// dump_data("_MSG_RESP_RESEARCHINFO", "", s->buffer + s->parse_pos + 4, s->packet_size + 4);
 					break;
 				case _MSG_RESP_ADDCONFLICT_LINE: 
