@@ -1191,68 +1191,47 @@ const char *FormatTime(uint32_t totalSecs) {
 }
 
 
-void RecvIBuffInfo(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	c->shield_info.active = false;
-	
-	uint8_t b = read_u8(data + offset); offset +=1;
-	
-	uint64_t end_time = 0;
-	
-	uint64_t remaining = 0;
-	
-	for (int i = 0; i < b; i++) {
-		// quantity 
-		uint16_t num    = read_u16(data + offset); offset += 2;
-		// item id
-		uint16_t itemID = read_u16(data + offset);  offset += 2;
-		// use time
-		uint64_t num2 = read_u64(data + offset); offset += 8;
-		// duration 
-		uint32_t num3 = read_u32(data + offset); offset += 4;
-		
-		switch (itemID) {
-			case SHIELD_4H:
-			case SHIELD_8H:
-			case SHIELD_12H:
-			case SHIELD_1D:
-			case SHIELD_3D:
-			case SHIELD_7D:
-			case SHIELD_14D:
-				end_time  = num2 + num3;
-				remaining = (end_time > c->server_time) ? (end_time - c->server_time) : 0;
-				
-				c->shield_info.active     = true;
-				c->shield_info.item_id    = itemID;
-				c->shield_info.begin_time = num2;
-				c->shield_info.duration   = num3;
-				
-				printf("[INFO] Shield expires in: %s\n", FormatTime(remaining));
-				break;
-		}
-	}
-	
-	c->shield_info.loaded = true;
+void RecvIBuffInfo(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; ShieldInfo updated; uint8_t count;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &count) ||
+        (size_t)count > packet_reader_remaining(&reader) / 16) return;
+    updated = c->shield_info; updated.active = false;
+    for (uint16_t i = 0; i < count; ++i) {
+        uint16_t quantity, item_id; uint64_t begin_time; uint32_t duration;
+        if (!packet_reader_read_u16(&reader, &quantity) ||
+            !packet_reader_read_u16(&reader, &item_id) ||
+            !packet_reader_read_u64(&reader, &begin_time) ||
+            !packet_reader_read_u32(&reader, &duration)) return;
+        (void)quantity;
+        switch (item_id) {
+            case SHIELD_4H: case SHIELD_8H: case SHIELD_12H:
+            case SHIELD_1D: case SHIELD_3D: case SHIELD_7D: case SHIELD_14D:
+                updated.active = true; updated.item_id = item_id;
+                updated.begin_time = begin_time; updated.duration = duration; break;
+            default: break;
+        }
+    }
+    updated.loaded = true; c->shield_info = updated;
+    if (updated.active) {
+        uint64_t end_time = updated.begin_time + updated.duration;
+        uint64_t remaining = end_time > c->server_time ? end_time - c->server_time : 0;
+        printf("[INFO] Shield expires in: %s\n", FormatTime((uint32_t)remaining));
+    }
 }
-
-void RecvMarchData(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	c->player.max_marches     = read_u8(data + offset); offset += 1;
-	c->player.current_marches = read_u8(data + offset); offset += 1;
-	
-	// There is more data include troops and location 
-	
-	printf("RecvMarchData\n");
-	printf("max_marches: %u\n", c->player.max_marches);
-	printf("current_matches: %u\n", c->player.current_marches);
-	
-	// c->transfer.max_marches = c->player.max_marches;
-	
-	return;
+void RecvMarchData(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; uint8_t max_marches, current_marches;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &max_marches) ||
+        !packet_reader_read_u8(&reader, &current_marches) ||
+        current_marches > max_marches) return;
+    c->player.max_marches = max_marches;
+    c->player.current_marches = current_marches;
 }
-
-
 uint16_t RoleAttrLevelUp(const uint8_t *data, int UpdateFlag) {
 	uint16_t offset = 0;
 	
@@ -1834,45 +1813,31 @@ void TryEvaluateBlackMarket(Connection *c)
 	EvaluateBlackMarket(c);
 }
 
-void RecvBlackMarket_Buy(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	uint8_t result = read_u8(data + offset); offset++;
-	
-	if (result != 0) {
-		c->market.buy_pending = false;
-		printf("BlackMarket buy failed: %u\n", result);
-		return;
-	}
-	
-	uint8_t new_trade_status = read_u8(data + offset); offset++;
-	uint8_t changed = new_trade_status ^ c->market.trade_status;
-	
-	for (int i = 0; i < 4; i++) 
-	{
-		if (((changed >> i) & 1) == 1) 
-		{
-			printf("Purchased slot %d\n", i);
-			
-			read_u16(data + offset); offset += 2;
-			read_u16(data + offset); offset += 2;
-			
-			uint8_t resource_kind = read_u8(data + offset);
-			offset += 1;
-			
-			uint32_t stock = read_u32(data + offset);
-			offset += 4;
-			
-			printf("resource=%u stock=%u\n", resource_kind, stock);
-		}
-	}
-	
-	c->market.trade_status = new_trade_status;
-	c->market.buy_pending = false;
-	
-	EvaluateBlackMarket(c);
+void RecvBlackMarket_Buy(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; uint8_t result, new_trade_status;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u8(&reader, &result)) return;
+    if (result != 0) {
+        c->market.buy_pending = false;
+        printf("BlackMarket buy failed: %u\n", result); return;
+    }
+    if (!packet_reader_read_u8(&reader, &new_trade_status)) return;
+    uint8_t changed = (uint8_t)(new_trade_status ^ c->market.trade_status);
+    for (uint8_t i = 0; i < 4; ++i) if (((changed >> i) & 1U) != 0) {
+        uint16_t item_id, item_count; uint8_t resource_kind; uint32_t stock;
+        if (!packet_reader_read_u16(&reader, &item_id) ||
+            !packet_reader_read_u16(&reader, &item_count) ||
+            !packet_reader_read_u8(&reader, &resource_kind) ||
+            !packet_reader_read_u32(&reader, &stock)) return;
+        (void)item_id; (void)item_count;
+        printf("Purchased slot %u\n", i);
+        printf("resource=%u stock=%u\n", resource_kind, stock);
+    }
+    c->market.trade_status = new_trade_status; c->market.buy_pending = false;
+    EvaluateBlackMarket(c);
 }
-
 void BlackMarketDataLog(Connection *c) {
 	for (int i = 0; i < 4; i++) {
 		printf("item_id:        %u\n", c->market.items[i].item_id);
@@ -1885,48 +1850,30 @@ void BlackMarketDataLog(Connection *c) {
 }
 
 
-void RecvBlackMarket_Data(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	c->market.refresh_time = read_u64(data + offset); offset += 8;
-	c->market.trade_locks  = read_i8( data + offset); offset += 1;
-	c->market.trade_status = read_u8( data + offset); offset += 1;
-	
-	for (int i = 0; i < 4; i++) {
-		c->market.items[i].item_id        = read_u16(data + offset);  offset += 2;
-		c->market.items[i].item_count     = read_u16(data + offset);  offset += 2;
-		c->market.items[i].resource_kind  = read_u8( data + offset);  offset += 1;
-		c->market.items[i].resource_count = read_u32(data + offset);  offset += 4;
-		c->market.items[i].rare           = read_u8( data + offset);  offset += 1;
-		
-		/*
-		printf("\n\n");
-		printf("item_id: %u\n", c->market.items[i].item_id);
-		printf("item_count: %u\n", c->market.items[i].item_count);
-		printf("resource_kind: %u\n", c->market.items[i].resource_kind);
-		printf("resource_count: %u\n", c->market.items[i].resource_count);
-		printf("rare: %u\n", c->market.items[i].rare);
-		*/
-	}
-	
-	c->market.loaded = true;
-	
-	int8_t   extra_data = read_u8(data + offset); offset += 1;
-	uint32_t extra_treasure_id = read_u32(data + offset); offset += 4;
-	
-	// printf("extra_data: %u\n", extra_data);
-	if (extra_data != 1)
-	{
-		
-	}
-	
-	// printf("[MARKET RESET] ");
-	LOGI("Black Market resets in ");
-	format_duration(c->server_time, c->market.refresh_time);
-	
-	TryEvaluateBlackMarket(c);
+void RecvBlackMarket_Data(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; uint64_t refresh_time; uint8_t trade_locks, trade_status, extra_data;
+    uint32_t extra_treasure_id; MarketItem items[4];
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u64(&reader, &refresh_time) ||
+        !packet_reader_read_u8(&reader, &trade_locks) ||
+        !packet_reader_read_u8(&reader, &trade_status)) return;
+    for (size_t i = 0; i < 4; ++i) {
+        if (!packet_reader_read_u16(&reader, &items[i].item_id) ||
+            !packet_reader_read_u16(&reader, &items[i].item_count) ||
+            !packet_reader_read_u8(&reader, &items[i].resource_kind) ||
+            !packet_reader_read_u32(&reader, &items[i].resource_count) ||
+            !packet_reader_read_u8(&reader, &items[i].rare)) return;
+    }
+    if (!packet_reader_read_u8(&reader, &extra_data) ||
+        !packet_reader_read_u32(&reader, &extra_treasure_id)) return;
+    c->market.refresh_time = refresh_time; c->market.trade_locks = trade_locks;
+    c->market.trade_status = trade_status; memcpy(c->market.items, items, sizeof(items));
+    c->market.loaded = true; (void)extra_data; (void)extra_treasure_id;
+    LOGI("Black Market resets in "); format_duration(c->server_time, c->market.refresh_time);
+    TryEvaluateBlackMarket(c);
 }
-
 void ResourcesLog(Connection *c) {
 	char food_str[20];
 	char rock_str[20];
@@ -1948,50 +1895,38 @@ void ResourcesLog(Connection *c) {
 	return;
 }
 
-void RecvResources(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	c->resources.food  = read_u32(data + offset); offset += 4;
-	c->production.food = read_i64(data + offset); offset += 8;
-	
-	c->resources.rock  = read_u32(data + offset); offset += 4;
-	c->production.rock = read_i64(data + offset); offset += 8;
-	
-	c->resources.wood  = read_u32(data + offset); offset += 4;
-	c->production.wood = read_i64(data + offset); offset += 8;
-	
-	c->resources.ore  = read_u32(data + offset); offset += 4;
-	c->production.ore = read_i64(data + offset); offset += 8;
-	
-	c->resources.gold  = read_u32(data + offset); offset += 4;
-	c->production.gold = read_i64(data + offset); offset += 8;
-	
-	// Server time when the resource values were last synchronized.
-    c->resources_last_update = c->server_time;
-    
-	ResourcesLog(c);
-	
-	c->resource_loaded = true;
-	
-	if (c->market.loaded) {
-        EvaluateBlackMarket(c);
-    }
-	return;
+void RecvResources(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; ResourceStock resources; ResourceProduction production;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u32(&reader, &resources.food) ||
+        !packet_reader_read_i64(&reader, &production.food) ||
+        !packet_reader_read_u32(&reader, &resources.rock) ||
+        !packet_reader_read_i64(&reader, &production.rock) ||
+        !packet_reader_read_u32(&reader, &resources.wood) ||
+        !packet_reader_read_i64(&reader, &production.wood) ||
+        !packet_reader_read_u32(&reader, &resources.ore) ||
+        !packet_reader_read_i64(&reader, &production.ore) ||
+        !packet_reader_read_u32(&reader, &resources.gold) ||
+        !packet_reader_read_i64(&reader, &production.gold)) return;
+    c->resources = resources; c->production = production;
+    c->resources_last_update = c->server_time; ResourcesLog(c);
+    c->resource_loaded = true;
+    if (c->market.loaded) EvaluateBlackMarket(c);
 }
-
-
-void RecvRefreshResources(Connection *c, const uint8_t *data) {
-	uint16_t offset = 0;
-	
-	c->resources.food  = read_u32(data + offset); offset += 4;
-	c->resources.rock  = read_u32(data + offset); offset += 4;
-	c->resources.wood  = read_u32(data + offset); offset += 4;
-	c->resources.ore   = read_u32(data + offset); offset += 4;
-	c->resources.gold  = read_u32(data + offset); offset += 4;
-	
-	return;
+void RecvRefreshResources(Connection *c, const uint8_t *data, uint16_t size)
+{
+    PacketReader reader; ResourceStock resources;
+    if (c == NULL || data == NULL) return;
+    packet_reader_init(&reader, data, size);
+    if (!packet_reader_read_u32(&reader, &resources.food) ||
+        !packet_reader_read_u32(&reader, &resources.rock) ||
+        !packet_reader_read_u32(&reader, &resources.wood) ||
+        !packet_reader_read_u32(&reader, &resources.ore) ||
+        !packet_reader_read_u32(&reader, &resources.gold)) return;
+    c->resources = resources;
 }
-
 bool IsBuilding(uint16_t build_id)
 {
     switch (build_id)
