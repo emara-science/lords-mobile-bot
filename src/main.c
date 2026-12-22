@@ -399,7 +399,7 @@ void ProcessConnection(Connection *c)
 					RecvHelp_Home(c, s->buffer + s->parse_pos + 4);
 					break;
 				case _MSG_RESP_ALLIANCE_MEMBERINFO: 
-					RecvAllianceMemberInfo(c, s->buffer + s->parse_pos + 4);
+					RecvAllianceMemberInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					// dump_data("_MSG_RESP_ALLIANCE_MEMBERINFO", "", s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				default:
