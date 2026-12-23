@@ -45,6 +45,14 @@ static uint32_t deposit_report_ids[MAX_REPORT_IDS], hunt_report_ids[MAX_REPORT_I
 static size_t deposit_report_count, hunt_report_count;
 static int initialized;
 
+static int PlayerNameEqual(const char *a, const char *b) {
+    if(!a || !b) return 0;
+    while(*a && *b) {
+        if(tolower((unsigned char)*a) != tolower((unsigned char)*b)) return 0;
+        a++; b++;
+    }
+    return *a == '\\0' && *b == '\\0';
+}
 static const char *ResourceName(unsigned r) {
     static const char *n[]={"food","stone","wood","ore","gold"};
     return r<5?n[r]:"unknown";
@@ -75,7 +83,7 @@ static int ParseAmount(const char *s,uint64_t *out) {
 }
 static BankAccount *FindAccount(const char *name,int create) {
     size_t i;
-    for(i=0;i<account_count;i++)if(!strcmp(accounts[i].name,name))return &accounts[i];
+    for(i=0;i<account_count;i++)if(PlayerNameEqual(accounts[i].name,name))return &accounts[i];
     if(!create||account_count>=MAX_ACCOUNTS)return NULL;
     BankAccount *a=&accounts[account_count++]; memset(a,0,sizeof(*a));
     snprintf(a->name,sizeof(a->name),"%s",name); return a;
@@ -170,13 +178,13 @@ void BankInit(void) {
     fclose(f);
 }
 static int IsAdmin(const Connection *c,const char *p) {
-    return c&&p&&c->bot.admin_name[0]&&!strcmp(c->bot.admin_name,p);
+    return c&&p&&c->bot.admin_name[0]&&PlayerNameEqual(c->bot.admin_name,p);
 }
 static int IsMember(const Connection *c,const char *p) {
     size_t i;
     if(!c||!p||!c->alliance_member.data_finished)return 0;
     for(i=0;i<c->alliance_member.count;i++)
-        if(!strcmp(c->alliance_member.member[i].name,p))return 1;
+        if(PlayerNameEqual(c->alliance_member.member[i].name,p))return 1;
     return 0;
 }
 static void Help(Connection *c,const char *p) {
@@ -189,7 +197,7 @@ static void Help(Connection *c,const char *p) {
 static void Balance(Connection *c,const char *actor,const char *target) {
     BankAccount *a; char body[512];
     if(!target||!*target)target=(char *)actor;
-    if(strcmp(target,actor)&&!IsAdmin(c,actor)) {
+    if(!PlayerNameEqual(target,actor)&&!IsAdmin(c,actor)) {
         RequestSendMail(c,actor,"Bank","You can only view your own balance.");return;
     }
     a=FindAccount(target,0);
@@ -366,7 +374,7 @@ static void HuntTop(Connection *c,const char *p) {
     HuntScore s[MAX_SCORES];size_t n=0,i,j,used=0;char body[1000];
     memset(s,0,sizeof(s));
     for(i=0;i<hunt_count;i++) {
-        for(j=0;j<n;j++)if(!strcmp(s[j].name,hunts[i].player))break;
+        for(j=0;j<n;j++)if(PlayerNameEqual(s[j].name,hunts[i].player))break;
         if(j==n){if(n>=MAX_SCORES)continue;snprintf(s[j].name,sizeof(s[j].name),"%s",hunts[i].player);n++;}
         s[j].hits+=hunts[i].hits;s[j].reports++;
     }
@@ -441,7 +449,7 @@ void BankHandleResourceReport(Connection *c, uint32_t serial, const char *sender
         BankRequest *r=&requests[i];
         if(r->type==DEPOSIT && r->status==PENDING &&
            r->resource==(uint8_t)resource && r->amount==resources[resource] &&
-           strcmp(r->player,sender)==0) {
+           PlayerNameEqual(r->player,sender)) {
             match=r; match_count++;
         }
     }
