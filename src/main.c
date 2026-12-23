@@ -14,6 +14,7 @@
 #include "packet_enum.h"
 
 #include "command.h"
+#include "bank.h"
 
 // included mapping for debugging purpose 
 #include "packet_map.h"
@@ -73,6 +74,7 @@ void BotTick(Connection *c)
 	// 
 	// DarknestRallyTick(c);
 	
+	BankTransferTick(c);
 	ResourceTransferTick(c);
 	
 }
@@ -826,6 +828,7 @@ int main(int argc, const char *argv[]) {
 	}
 	
 	LOGI("Configuration loaded\n");
+	BankInit();
 	
 	// Establish TCP connection to server and store socket descriptor in client
 	client.sock = connect_server(client.gateway_server.addr, client.gateway_server.port);
