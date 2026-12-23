@@ -16,6 +16,7 @@ add_executable(client
     src/bank.c
     src/reports.c
     src/config.c
+    src/cloud_sync.c
 )
 
 target_compile_definitions(client PRIVATE
@@ -68,5 +69,8 @@ if(BUILD_TESTING)
 endif()
 
 if(WIN32)
-    target_link_libraries(client PRIVATE ws2_32)
+    target_link_libraries(client PRIVATE ws2_32 winhttp)
+else()
+    find_package(CURL REQUIRED)
+    target_link_libraries(client PRIVATE CURL::libcurl)
 endif()
