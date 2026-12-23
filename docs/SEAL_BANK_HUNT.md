@@ -5,7 +5,7 @@ This feature set is designed to live inside the existing native C bot. It is not
 ## Scope
 
 - Resource ledger for food, stone, wood, ore, and gold.
-- Deposit and withdrawal requests with officer review.
+- Deposit requests with officer verification; eligible withdrawals are automatically queued for transfer when the member has sufficient ledger balance and the bot has available stock.
 - Append-only transaction history; corrections use reversal entries.
 - Hunt reports with monster type, level, count, hits, timestamp, and optional evidence.
 - Alliance hunt board and leaderboards derived from recorded reports.
@@ -22,7 +22,7 @@ Actual in-game resource delivery remains a manual, human-confirmed action. A led
 5. Create alliance and member records only after the first authorized leader account is authenticated.
 6. Configure the bot's optional sync endpoint only after native authentication and request signing are implemented.
 
-The two database migrations have been applied to the dedicated new Supabase project and checked. The native bot journal and command workflow are implemented locally; native-to-Supabase synchronization is not enabled yet.
+The two database migrations have been applied to the dedicated new Supabase project and checked. The native bot journal and command workflow are implemented locally; native-to-Supabase synchronization is not enabled yet. Eligible withdrawals are now attempted automatically; requests remain pending if the balance, bot stock, Trading Post capacity, or transfer state prevents immediate delivery.
 
 ## Security requirements before enabling sync
 
@@ -42,7 +42,8 @@ Each report records the submitting member, monster type, monster level, monster 
 
 - [x] Dedicated Supabase schema template with RLS policies.
 - [x] Native C append-only journal for deposit/withdrawal requests, balances, and hunt reports.
-- [x] In-game command handlers and officer approval flow; withdrawal debits only after the transfer state reports completion.
+- [x] In-game command handlers; eligible member withdrawals start automatically and debit only after the transfer state reports completion.
+- [ ] Automatic deposit verification from reliable incoming game-transfer evidence.
 - [x] Manual hunt report capture and an in-game hits leaderboard.
 - [ ] Secure native-to-Supabase synchronization endpoint and authenticated client.
 - [ ] End-to-end tests against the NEW Supabase project.
