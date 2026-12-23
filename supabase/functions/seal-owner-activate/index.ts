@@ -34,7 +34,8 @@ Deno.serve(async (req: Request) => {
 
   const sender = typeof body.sender_name === "string" ? body.sender_name.trim() : "";
   const code = typeof body.activation_code === "string" ? body.activation_code.trim() : "";
-  if (!sender || sender.length > 32 || !/^\\/\\/-\\d{1,64}-\\/\\/$/.test(code)) {
+  const codeBody = code.startsWith("//-") && code.endsWith("-//") ? code.slice(3, -3) : "";
+  if (!sender || sender.length > 32 || !/^[0-9]{1,64}$/.test(codeBody)) {
     return json({ error: "invalid_activation_format" }, 400);
   }
 
