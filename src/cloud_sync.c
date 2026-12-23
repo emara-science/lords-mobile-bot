@@ -155,8 +155,8 @@ static int send_snapshot(Connection *c)
                      "{\"name\":") ||
             !append_json_string(json, SEAL_SYNC_JSON_SIZE, &used, m->name) ||
             !appendf(json, SEAL_SYNC_JSON_SIZE, &used,
-                     ",\"user_id\":%" PRId64 ",\"head_id\":%u,\"rank\":%u,"
-                     "\"power\":%" PRIu64 ",\"kills\":%" PRIu64 ",\"logout_time\":%" PRId64 "}",
+                     ",\"user_id\":\"%" PRId64 "\",\"head_id\":%u,\"rank\":%u,"
+                     ",\"power\":\"%" PRIu64 "\",\"kills\":\"%" PRIu64 "\",\"logout_time\":%" PRId64 "}",
                      m->user_id, m->head, m->rank, m->power, m->troop_kill_num, m->logout_time))
             goto done;
     }
