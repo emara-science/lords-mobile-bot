@@ -81,11 +81,11 @@ Deno.serve(async (req: Request) => {
     const rows = members.map((m: any) => ({
       alliance_id: allianceId,
       game_name: m.name.trim(),
-      game_user_id: /^\\d+$/.test(String(m.user_id ?? "")) ? String(m.user_id) : null,
+      game_user_id: /^\d+$/.test(String(m.user_id ?? "")) ? String(m.user_id) : null,
       head_id: Number.isSafeInteger(Number(m.head_id)) ? Number(m.head_id) : null,
       rank: Number.isSafeInteger(Number(m.rank)) ? Number(m.rank) : null,
-      power: /^\\d+$/.test(String(m.power ?? "")) ? String(m.power) : "0",
-      kills: /^\\d+$/.test(String(m.kills ?? "")) ? String(m.kills) : "0",
+      power: /^\d+$/.test(String(m.power ?? "")) ? String(m.power) : "0",
+      kills: /^\d+$/.test(String(m.kills ?? "")) ? String(m.kills) : "0",
       last_logout_at: Number(m.logout_time) > 0
         ? new Date(Number(m.logout_time) * 1000).toISOString()
         : null,
