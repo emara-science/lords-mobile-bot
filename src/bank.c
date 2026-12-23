@@ -135,7 +135,8 @@ static int AppendEvent(BankEvent *e) {
 }
 void BankInit(void) {
     FILE *f; BankEvent e;
-    if(initialized)return; initialized=1;
+    if(initialized)return;
+    initialized=1;
     f=fopen(JOURNAL,"rb"); if(!f)return;
     while(fread(&e,sizeof(e),1,f)==1) {
         if(e.magic!=EVENT_MAGIC)break;
@@ -301,7 +302,8 @@ static void HuntTop(Connection *c,const char *p) {
 void BankHandleCommand(Connection *c,const char *player,const char *command) {
     char sub[24]={0},a[40]={0},b[40]={0},d[40]={0},e[40]={0};
     uint64_t amount;unsigned long id;char *end;int resource;
-    if(!c||!player||!command)return;BankInit();
+    if(!c||!player||!command)return;
+    BankInit();
     if(!strncmp(command,"bank",4)&&(command[4]=='\0'||command[4]==' ')) {
         const char *args=command+4;while(*args==' ')args++;
         if(sscanf(args,"%23s %39s %39s",sub,a,b)<1){Help(c,player);return;}
