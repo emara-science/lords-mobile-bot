@@ -32,7 +32,7 @@ typedef struct {
 } BankEvent;
 typedef struct { char name[14]; uint64_t balance[5]; } BankAccount;
 typedef struct { uint32_t id; char player[14]; uint8_t type, resource, status; uint64_t amount; } BankRequest;
-typedef struct { char player[14], monster[32]; uint8_t level, count; uint16_t hits; } HuntReport;
+typedef struct { char player[14], monster[32]; uint8_t level, count, result; uint16_t hits; uint32_t serial, monster_id; int64_t timestamp; } HuntReport;
 typedef struct { char name[14]; uint64_t hits; uint32_t reports; } HuntScore;
 
 static BankAccount accounts[MAX_ACCOUNTS];
@@ -152,6 +152,8 @@ static void ApplyEvent(const BankEvent *e) {
             snprintf(h->player,sizeof(h->player),"%s",e->player);
             snprintf(h->monster,sizeof(h->monster),"%s",e->monster);
             h->level=e->level; h->count=e->count; h->hits=e->hits;
+            h->serial=e->request_id; h->result=e->status; h->timestamp=e->timestamp;
+            { unsigned id=0; if(sscanf(e->monster,"monster-%u",&id)==1) h->monster_id=id; }
         } break;
     default: break;
     }
@@ -488,6 +490,7 @@ void BankHandleMonsterReport(Connection *c, uint32_t serial, uint32_t monster_id
     memset(&e,0,sizeof(e));
     e.type=EV_HUNT;
     e.request_id=serial; /* non-zero report serial makes this record idempotent. */
+    e.status=result;
     e.level=level;
     e.count=(result==0)?1:0;
     e.hits=hits;
@@ -511,4 +514,26 @@ void BankTransferTick(Connection *c) {
           "Request #%u delivered; bank balance debited.":"Request #%u failed; no balance was debited.",r->id);
         pending_withdrawal=0;
     }
+}
+
+
+size_t BankGetCloudHunts(CloudHuntReport *out, size_t capacity)
+{
+    size_t i, count = 0;
+    if (!out || capacity == 0) return 0;
+    BankInit();
+    for (i = hunt_count; i > 0 && count < capacity; --i) {
+        const HuntReport *h = &hunts[i - 1];
+        if (!h->serial || !h->monster_id) continue;
+        memset(&out[count], 0, sizeof(out[count]));
+        out[count].serial = h->serial;
+        out[count].monster_id = h->monster_id;
+        out[count].level = h->level;
+        out[count].result = h->result;
+        out[count].hits = h->hits;
+        out[count].timestamp = h->timestamp;
+        snprintf(out[count].player_name, sizeof(out[count].player_name), "%s", h->player);
+        count++;
+    }
+    return count;
 }
