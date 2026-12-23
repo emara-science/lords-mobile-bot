@@ -17,12 +17,12 @@ Actual in-game resource delivery remains a manual, human-confirmed action. A led
 
 1. Create a NEW Supabase project dedicated to this alliance.
 2. Open the SQL Editor in that new project.
-3. Run `supabase/migrations/20261223000100_seal_bank_hunt.sql`.
+3. Run the migrations in timestamp order, including `20261223000100_seal_bank_hunt.sql` and `20261223000200_seal_bank_atomic_operations.sql`.
 4. Enable email or another suitable authentication method.
 5. Create alliance and member records only after the first authorized leader account is authenticated.
 6. Configure the bot's optional sync endpoint only after native authentication and request signing are implemented.
 
-This migration has been committed as a template only. It has NOT been applied to any Supabase project.
+The two database migrations have been applied to the dedicated new Supabase project and checked. The native bot journal and command workflow are implemented locally; native-to-Supabase synchronization is not enabled yet.
 
 ## Security requirements before enabling sync
 
@@ -41,9 +41,10 @@ Each report records the submitting member, monster type, monster level, monster 
 ## Current implementation status
 
 - [x] Dedicated Supabase schema template with RLS policies.
-- [ ] Native C ledger persistence and validation.
-- [ ] Native hunt report capture and leaderboard commands.
-- [ ] Supabase authentication and authenticated sync client.
+- [x] Native C append-only journal for deposit/withdrawal requests, balances, and hunt reports.
+- [x] In-game command handlers and officer approval flow; withdrawal debits only after the transfer state reports completion.
+- [x] Manual hunt report capture and an in-game hits leaderboard.
+- [ ] Secure native-to-Supabase synchronization endpoint and authenticated client.
 - [ ] End-to-end tests against the NEW Supabase project.
 - [ ] Windows and Linux build verification.
 
