@@ -188,6 +188,44 @@ static void Queue(Connection *c,const char *actor) {
     if(!n)snprintf(body+used,sizeof(body)-used,"No pending requests.");
     RequestSendMail(c,actor,"Bank request queue",body);
 }
+static void StartWithdrawal(Connection *c,const char *actor,uint32_t id) {
+    BankRequest *r=FindRequest(id); BankEvent e; uint32_t current=0,reserve=0;
+    size_t i;
+    if(!r||r->type!=WITHDRAW||r->status!=PENDING) return;
+    if(!IsMember(c,actor)) {
+        RequestSendMail(c,actor,"Bank","Only active alliance members can withdraw."); return;
+    }
+    if(r->amount>UINT32_MAX||c->transfer.state!=TRANSFER_IDLE||c->supply_capacity==0) {
+        RequestSendMail(c,actor,"Withdrawal pending","The transfer system is busy, amount is too large, or Trading Post capacity is unavailable. Your request remains pending."); return;
+    }
+    for(i=0;i<request_count;i++) {
+        if(requests[i].status==APPROVED && requests[i].type==WITHDRAW) {
+            RequestSendMail(c,actor,"Withdrawal pending","Another withdrawal is still being processed. Your request remains pending."); return;
+        }
+    }
+    BankAccount *member_account=FindAccount(r->player,0);
+    if(!member_account || r->resource>=5 || member_account->balance[r->resource]<r->amount) {
+        RequestSendMail(c,actor,"Insufficient bank balance","Your withdrawal request was saved, but your balance is not sufficient. No resources were sent."); return;
+    }
+    switch(r->resource) {
+      case 0:current=c->resources.food;reserve=c->bank.reserve.food;break;
+      case 1:current=c->resources.rock;reserve=c->bank.reserve.rock;break;
+      case 2:current=c->resources.wood;reserve=c->bank.reserve.wood;break;
+      case 3:current=c->resources.ore;reserve=c->bank.reserve.ore;break;
+      case 4:current=c->resources.gold;reserve=c->bank.reserve.gold;break;
+      default:return;
+    }
+    if(current<=reserve||r->amount>(uint64_t)(current-reserve)) {
+        RequestSendMail(c,actor,"Withdrawal pending","The bot does not currently have enough available resources after its reserve. Your request remains pending."); return;
+    }
+    memset(&e,0,sizeof(e));e.type=EV_WITHDRAW_APPROVED;e.request_id=id;
+    if(!AppendEvent(&e)){RequestSendMail(c,actor,"Bank","Could not save withdrawal state; no transfer was started.");return;}
+    c->transfer.amount=(uint32_t)r->amount;c->transfer.remaining=(uint32_t)r->amount;
+    c->transfer.resource_type=(ResourceType)r->resource;
+    snprintf(c->transfer.target_name,sizeof(c->transfer.target_name),"%s",r->player);
+    c->transfer.state=TRANSFER_FIND_TARGET;pending_withdrawal=id;
+    RequestSendMailFmt(c,actor,"Withdrawal processing","Request #%u passed the balance check. Delivery has started automatically.",id);
+}
 static void NewRequest(Connection *c,const char *p,int type,int resource,uint64_t amount) {
     BankEvent e; uint32_t id=next_id?next_id:1;
     if(strlen(p)>=sizeof(c->transfer.target_name)) {
@@ -197,17 +235,23 @@ static void NewRequest(Connection *c,const char *p,int type,int resource,uint64_
     memset(&e,0,sizeof(e));e.type=EV_REQUEST;e.request_id=id;e.request_type=(uint8_t)type;
     e.resource=(uint8_t)resource;e.amount=amount;snprintf(e.player,sizeof(e.player),"%s",p);
     if(!AppendEvent(&e)){RequestSendMail(c,p,"Bank","Could not save request.");return;}
+    if(type==WITHDRAW) {
+        StartWithdrawal(c,p,id);
+        return;
+    }
     RequestSendMailFmt(c,p,"Bank request #%u",
-      "Recorded %s of %" PRIu64 " %s. %s",id,type==DEPOSIT?"deposit":"withdrawal",amount,
-      ResourceName((unsigned)resource),type==DEPOSIT?
-      "Send the resources in-game, then wait for officer confirmation.":
-      "An officer must approve the request before delivery starts.");
+      "Recorded deposit of %" PRIu64 " %s. Send the resources in-game; credit is added only after receipt is verified.",
+      id,amount,ResourceName((unsigned)resource));
 }
 static void Approve(Connection *c,const char *actor,uint32_t id) {
     BankRequest *r=FindRequest(id); BankEvent e; uint32_t current=0,reserve=0;
     if(!IsAdmin(c,actor)){RequestSendMail(c,actor,"Bank","Admin only.");return;}
     if(!r||r->status!=PENDING){RequestSendMail(c,actor,"Bank","Request not found or not pending.");return;}
     memset(&e,0,sizeof(e));e.request_id=id;
+    if(r->type==WITHDRAW) {
+        StartWithdrawal(c,actor,id);
+        return;
+    }
     if(r->type==DEPOSIT) {
         e.type=EV_DEPOSIT_DONE;
         if(!AppendEvent(&e)){RequestSendMail(c,actor,"Bank","Could not save deposit confirmation.");return;}
