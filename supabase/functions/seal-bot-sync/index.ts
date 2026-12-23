@@ -124,7 +124,7 @@ Deno.serve(async (req: Request) => {
     alliance_id: allianceId,
     last_seen_at: now,
     members_synced_at: members.length ? now : undefined,
-    hunts_synced_at: hunts.length ? now : undefined,
+    hunts_synced_at: now,
     updated_at: now,
   }).eq("id", instance.id);
   if (instanceError) return reply(500, { error: "instance_update_failed" });
@@ -132,7 +132,7 @@ Deno.serve(async (req: Request) => {
   const { error: syncError } = await db.from("seal_bot_sync_state").upsert({
     alliance_id: allianceId,
     members_last_synced_at: members.length ? now : undefined,
-    hunts_last_synced_at: hunts.length ? now : undefined,
+    hunts_last_synced_at: now,
     next_sync_at: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
     last_sync_status: "success",
     last_sync_error: null,
