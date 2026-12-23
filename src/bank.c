@@ -1,3 +1,1 @@
-/*
-Banking system for resources management 
-*/
+/* SEAL bank implementation is maintained in this module. */
