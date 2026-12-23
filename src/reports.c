@@ -74,10 +74,10 @@ void RecvResourceHelpReportInfo(Connection *c, const uint8_t *data, uint16_t siz
 void RecvMonsterReportInfo(Connection *c, const uint8_t *data, uint16_t size)
 {
     PacketReader r;
-    uint32_t serial;\n    uint16_t monster_id;
+    uint32_t serial;
+    uint16_t monster_id;
     uint16_t kingdom, zone, ignored16;
     uint8_t kind, point, result, level, seq_damage, effective_damage;
-    char monster[32];
 
     if (!c || !data) return;
     packet_reader_init(&r, data, size);
@@ -115,7 +115,6 @@ void RecvMonsterReportInfo(Connection *c, const uint8_t *data, uint16_t size)
     (void)zone;
     (void)point;
     (void)seq_damage;
-    snprintf(monster, sizeof(monster), "monster-%u", monster_id);
     printf("[REPORT] Monster #%u, level=%u, result=%u, effective hits=%u\n",
            monster_id, level, result, effective_damage);
     BankHandleMonsterReport(c, serial, monster_id, level, result, effective_damage);
