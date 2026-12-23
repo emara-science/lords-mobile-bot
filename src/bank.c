@@ -16,7 +16,7 @@
 #define MAX_SCORES 100
 
 enum { EV_REQUEST=1, EV_REJECT, EV_DEPOSIT_DONE, EV_WITHDRAW_APPROVED,
-       EV_WITHDRAW_DONE, EV_WITHDRAW_FAILED, EV_HUNT };
+       EV_WITHDRAW_DONE, EV_WITHDRAW_FAILED, EV_HUNT, EV_DEPOSIT_REPORT };
 enum { DEPOSIT=1, WITHDRAW=2 };
 enum { PENDING=0, APPROVED, REJECTED, COMPLETED, FAILED };
 
@@ -40,6 +40,9 @@ static BankRequest requests[MAX_REQUESTS];
 static HuntReport hunts[MAX_HUNTS];
 static size_t account_count, request_count, hunt_count;
 static uint32_t next_id=1, pending_withdrawal;
+#define MAX_REPORT_IDS 16384
+static uint32_t deposit_report_ids[MAX_REPORT_IDS], hunt_report_ids[MAX_REPORT_IDS];
+static size_t deposit_report_count, hunt_report_count;
 static int initialized;
 
 static const char *ResourceName(unsigned r) {
@@ -81,7 +84,12 @@ static BankRequest *FindRequest(uint32_t id) {
     size_t i; for(i=0;i<request_count;i++)if(requests[i].id==id)return &requests[i];
     return NULL;
 }
-static int SeenReport(const uint32_t *ids, size_t count, uint32_t serial) {\n    size_t i; for(i=0;i<count;i++) if(ids[i]==serial) return 1; return 0;\n}\nstatic void ApplyEvent(const BankEvent *e) {
+static int SeenReport(const uint32_t *ids, size_t count, uint32_t serial) {
+    size_t i;
+    for(i=0;i<count;i++) if(ids[i]==serial) return 1;
+    return 0;
+}
+static void ApplyEvent(const BankEvent *e) {
     BankRequest *r; BankAccount *a;
     switch(e->type) {
     case EV_REQUEST:
@@ -113,7 +121,24 @@ static int SeenReport(const uint32_t *ids, size_t count, uint32_t serial) {\n   
         } break;
     case EV_WITHDRAW_FAILED:
         r=FindRequest(e->request_id); if(r&&r->status==APPROVED)r->status=FAILED; break;
+    case EV_DEPOSIT_REPORT:
+        if(e->amount==0 || deposit_report_count>=MAX_REPORT_IDS ||
+           SeenReport(deposit_report_ids,deposit_report_count,(uint32_t)e->amount)) break;
+        r=FindRequest(e->request_id);
+        if(r && r->type==DEPOSIT && r->status==PENDING && r->resource<5) {
+            a=FindAccount(r->player,1);
+            if(a && UINT64_MAX-a->balance[r->resource]>=r->amount) {
+                a->balance[r->resource]+=r->amount;
+                r->status=COMPLETED;
+                deposit_report_ids[deposit_report_count++]=(uint32_t)e->amount;
+            }
+        }
+        break;
     case EV_HUNT:
+        if(e->request_id && (hunt_report_count>=MAX_REPORT_IDS ||
+           SeenReport(hunt_report_ids,hunt_report_count,e->request_id))) break;
+        if(e->request_id && hunt_report_count<MAX_REPORT_IDS)
+            hunt_report_ids[hunt_report_count++]=e->request_id;
         if(hunt_count<MAX_HUNTS) {
             HuntReport *h=&hunts[hunt_count++];
             snprintf(h->player,sizeof(h->player),"%s",e->player);
@@ -435,7 +460,7 @@ void BankHandleResourceReport(Connection *c, uint32_t serial, const char *sender
         serial,match->id);
     for(j=0;j<request_count;j++) {
         if(requests[j].id==match->id) {
-            RequestSendMailFmt(c,c->bot.admin_name,"Bank deposit credited",
+            if(c->bot.admin_name[0]) RequestSendMailFmt(c,c->bot.admin_name,"Bank deposit credited",
                 "Report #%u verified %s: %" PRIu64 " %s (request #%u).",
                 serial,sender,match->amount,ResourceName(match->resource),match->id);
             break;
@@ -464,7 +489,8 @@ void BankHandleMonsterReport(Connection *c, uint32_t serial, uint32_t monster_id
         printf("[HUNT] Recorded game report #%u for %s, monster %u Lv.%u, result=%u, hits=%u\n",
                serial,c->player.name,monster_id,level,result,hits);
 }
-\nvoid BankTransferTick(Connection *c) {
+
+void BankTransferTick(Connection *c) {
     BankEvent e;BankRequest *r;
     if(!c||!pending_withdrawal)return;
     if(c->transfer.state!=TRANSFER_COMPLETE&&c->transfer.state!=TRANSFER_FAILED)return;
