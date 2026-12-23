@@ -153,7 +153,7 @@ export default function App() {
     </section>
     <section className="panel p-4 mb-5 flex flex-wrap gap-x-8 gap-y-3 text-sm">
       <div><span className="muted">آخر تحديث للأعضاء: </span>{date(sync?.members_last_synced_at)}</div>
-      <div><span className="muted">آخر تحديث للصيد: </span>{date(sync?.hunts_last_synced_at)}</div>
+      <div><span className="muted">آخر إرسال لسجل الصيد المتاح: </span>{date(sync?.hunts_last_synced_at)}</div>
       <div><span className="muted">التحديث التالي: </span>{date(sync?.next_sync_at)}</div>
       <div><span className="muted">الحالة: </span><span className="text-emerald-300">{sync?.last_sync_status || "بانتظار أول مزامنة"}</span></div>
     </section>
