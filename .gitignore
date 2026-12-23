@@ -16,3 +16,10 @@ main.txt
 *.exe
 *.obj
 *.o
+
+# Dashboard local secrets and build output
+dashboard/.env
+dashboard/.env.*
+!dashboard/.env.example
+dashboard/node_modules/
+dashboard/dist/
