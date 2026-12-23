@@ -119,20 +119,20 @@ create or replace function private.is_alliance_member(target_alliance uuid)
 returns boolean
 language sql stable security definer
 set search_path = ''
-as $
+as $$
   select (select auth.uid()) is not null and exists (
     select 1 from public.alliance_members m
     where m.alliance_id = target_alliance
       and m.user_id = (select auth.uid())
       and m.active
   );
-$;
+$$;
 
 create or replace function private.has_alliance_role(target_alliance uuid, allowed_roles text[])
 returns boolean
 language sql stable security definer
 set search_path = ''
-as $
+as $$
   select (select auth.uid()) is not null and exists (
     select 1 from public.alliance_members m
     where m.alliance_id = target_alliance
@@ -140,7 +140,7 @@ as $
       and m.active
       and m.role = any(allowed_roles)
   );
-$;
+$$;
 
 revoke all on function private.is_alliance_member(uuid) from public, anon;
 revoke all on function private.has_alliance_role(uuid, text[]) from public, anon;
