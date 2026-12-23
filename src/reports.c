@@ -74,7 +74,7 @@ void RecvResourceHelpReportInfo(Connection *c, const uint8_t *data, uint16_t siz
 void RecvMonsterReportInfo(Connection *c, const uint8_t *data, uint16_t size)
 {
     PacketReader r;
-    uint32_t serial, monster_id;
+    uint32_t serial;\n    uint16_t monster_id;
     uint16_t kingdom, zone, ignored16;
     uint8_t kind, point, result, level, seq_damage, effective_damage;
     char monster[32];
@@ -99,7 +99,7 @@ void RecvMonsterReportInfo(Connection *c, const uint8_t *data, uint16_t size)
     }
 
     if (!packet_reader_read_u16(&r, &ignored16) ||
-        !packet_reader_read_u16(&r, (uint16_t *)&monster_id) ||
+        !packet_reader_read_u16(&r, &monster_id) ||
         !packet_reader_read_u8(&r, &level) ||
         !packet_reader_skip(&r, 16) ||       /* HP and experience values */
         !packet_reader_skip(&r, 10) ||       /* five hero IDs */
