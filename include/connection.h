@@ -446,6 +446,7 @@ typedef struct {
     
     CommandChannel command_input;
     CommandChannel command_output;
+    char cloud_sync_token[129];
 } BotSettings;
 
 typedef struct {
