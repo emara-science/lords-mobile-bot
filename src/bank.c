@@ -1,1 +1,330 @@
-/* SEAL bank implementation is maintained in this module. */
+#include "bank.h"
+#include <ctype.h>
+#include <inttypes.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#define JOURNAL "seal_bank.journal"
+#define EVENT_MAGIC 0x53424B31u
+#define MAX_REQUESTS 2048
+#define MAX_HUNTS 8192
+#define MAX_ACCOUNTS 1000
+#define MAX_SCORES 100
+
+enum { EV_REQUEST=1, EV_REJECT, EV_DEPOSIT_DONE, EV_WITHDRAW_APPROVED,
+       EV_WITHDRAW_DONE, EV_WITHDRAW_FAILED, EV_HUNT };
+enum { DEPOSIT=1, WITHDRAW=2 };
+enum { PENDING=0, APPROVED, REJECTED, COMPLETED, FAILED };
+
+typedef struct {
+    uint32_t magic;
+    uint8_t type, resource, request_type, status, level, count;
+    uint16_t hits;
+    uint32_t request_id;
+    uint64_t amount;
+    int64_t timestamp;
+    char player[14];
+    char monster[32];
+} BankEvent;
+typedef struct { char name[14]; uint64_t balance[5]; } BankAccount;
+typedef struct { uint32_t id; char player[14]; uint8_t type, resource, status; uint64_t amount; } BankRequest;
+typedef struct { char player[14], monster[32]; uint8_t level, count; uint16_t hits; } HuntReport;
+typedef struct { char name[14]; uint64_t hits; uint32_t reports; } HuntScore;
+
+static BankAccount accounts[MAX_ACCOUNTS];
+static BankRequest requests[MAX_REQUESTS];
+static HuntReport hunts[MAX_HUNTS];
+static size_t account_count, request_count, hunt_count;
+static uint32_t next_id=1, pending_withdrawal;
+static int initialized;
+
+static const char *ResourceName(unsigned r) {
+    static const char *n[]={"food","stone","wood","ore","gold"};
+    return r<5?n[r]:"unknown";
+}
+static int ParseResource(const char *s) {
+    if(!s)return -1;
+    if(!strcmp(s,"food"))return 0;
+    if(!strcmp(s,"stone")||!strcmp(s,"rock"))return 1;
+    if(!strcmp(s,"wood"))return 2;
+    if(!strcmp(s,"ore"))return 3;
+    if(!strcmp(s,"gold"))return 4;
+    return -1;
+}
+static int ParseAmount(const char *s,uint64_t *out) {
+    char *end=NULL; unsigned long long v; uint64_t m=1;
+    if(!s||!*s||*s=='-')return 0;
+    v=strtoull(s,&end,10);
+    if(end==s||v==0)return 0;
+    if(*end) {
+        if(end[1])return 0;
+        switch(tolower((unsigned char)*end)) {
+            case 'k':m=1000ULL;break; case 'm':m=1000000ULL;break;
+            case 'b':m=1000000000ULL;break; default:return 0;
+        }
+    }
+    if((uint64_t)v>UINT64_MAX/m)return 0;
+    *out=(uint64_t)v*m; return *out!=0;
+}
+static BankAccount *FindAccount(const char *name,int create) {
+    size_t i;
+    for(i=0;i<account_count;i++)if(!strcmp(accounts[i].name,name))return &accounts[i];
+    if(!create||account_count>=MAX_ACCOUNTS)return NULL;
+    BankAccount *a=&accounts[account_count++]; memset(a,0,sizeof(*a));
+    snprintf(a->name,sizeof(a->name),"%s",name); return a;
+}
+static BankRequest *FindRequest(uint32_t id) {
+    size_t i; for(i=0;i<request_count;i++)if(requests[i].id==id)return &requests[i];
+    return NULL;
+}
+static void ApplyEvent(const BankEvent *e) {
+    BankRequest *r; BankAccount *a;
+    switch(e->type) {
+    case EV_REQUEST:
+        if(request_count<MAX_REQUESTS) {
+            r=&requests[request_count++]; memset(r,0,sizeof(*r));
+            r->id=e->request_id; snprintf(r->player,sizeof(r->player),"%s",e->player);
+            r->type=e->request_type; r->resource=e->resource; r->amount=e->amount; r->status=PENDING;
+            if(e->request_id>=next_id)next_id=e->request_id+1;
+        } break;
+    case EV_REJECT:
+        r=FindRequest(e->request_id); if(r&&r->status==PENDING)r->status=REJECTED; break;
+    case EV_DEPOSIT_DONE:
+        r=FindRequest(e->request_id);
+        if(r&&r->status==PENDING&&r->resource<5) {
+            a=FindAccount(r->player,1);
+            if(a&&UINT64_MAX-a->balance[r->resource]>=r->amount) {
+                a->balance[r->resource]+=r->amount; r->status=COMPLETED;
+            }
+        } break;
+    case EV_WITHDRAW_APPROVED:
+        r=FindRequest(e->request_id); if(r&&r->status==PENDING)r->status=APPROVED; break;
+    case EV_WITHDRAW_DONE:
+        r=FindRequest(e->request_id);
+        if(r&&r->status==APPROVED&&r->resource<5) {
+            a=FindAccount(r->player,0);
+            if(a&&a->balance[r->resource]>=r->amount) {
+                a->balance[r->resource]-=r->amount; r->status=COMPLETED;
+            }
+        } break;
+    case EV_WITHDRAW_FAILED:
+        r=FindRequest(e->request_id); if(r&&r->status==APPROVED)r->status=FAILED; break;
+    case EV_HUNT:
+        if(hunt_count<MAX_HUNTS) {
+            HuntReport *h=&hunts[hunt_count++];
+            snprintf(h->player,sizeof(h->player),"%s",e->player);
+            snprintf(h->monster,sizeof(h->monster),"%s",e->monster);
+            h->level=e->level; h->count=e->count; h->hits=e->hits;
+        } break;
+    default: break;
+    }
+}
+static int AppendEvent(BankEvent *e) {
+    FILE *f; int ok;
+    e->magic=EVENT_MAGIC; if(!e->timestamp)e->timestamp=(int64_t)time(NULL);
+    f=fopen(JOURNAL,"ab"); if(!f)return 0;
+    ok=fwrite(e,sizeof(*e),1,f)==1;
+    if(ok)ok=fflush(f)==0;
+    if(fclose(f)!=0)ok=0;
+    if(ok)ApplyEvent(e);
+    return ok;
+}
+void BankInit(void) {
+    FILE *f; BankEvent e;
+    if(initialized)return; initialized=1;
+    f=fopen(JOURNAL,"rb"); if(!f)return;
+    while(fread(&e,sizeof(e),1,f)==1) {
+        if(e.magic!=EVENT_MAGIC)break;
+        ApplyEvent(&e);
+    }
+    fclose(f);
+}
+static int IsAdmin(const Connection *c,const char *p) {
+    return c&&p&&c->bot.admin_name[0]&&!strcmp(c->bot.admin_name,p);
+}
+static int IsMember(const Connection *c,const char *p) {
+    size_t i;
+    if(!c||!p||!c->alliance_member.data_finished)return 0;
+    for(i=0;i<c->alliance_member.count;i++)
+        if(!strcmp(c->alliance_member.member[i].name,p))return 1;
+    return 0;
+}
+static void Help(Connection *c,const char *p) {
+    RequestSendMail(c,p,"SEAL Bank",
+      "$bank bal [player]\n$bank deposit <resource> <amount>\n"
+      "$bank withdraw <resource> <amount>\n$bank queue (admin)\n"
+      "$bank approve <id> / $bank reject <id> (admin)\n"
+      "$hunt report <monster> <level> <count> <hits>\n$hunt top");
+}
+static void Balance(Connection *c,const char *actor,const char *target) {
+    BankAccount *a; char body[512];
+    if(!target||!*target)target=(char *)actor;
+    if(strcmp(target,actor)&&!IsAdmin(c,actor)) {
+        RequestSendMail(c,actor,"Bank","You can only view your own balance.");return;
+    }
+    a=FindAccount(target,0);
+    if(!a){RequestSendMail(c,actor,"Bank balance","No recorded balance yet.");return;}
+    snprintf(body,sizeof(body),"Member: %s\nFood: %" PRIu64 "\nStone: %" PRIu64
+      "\nWood: %" PRIu64 "\nOre: %" PRIu64 "\nGold: %" PRIu64,
+      target,a->balance[0],a->balance[1],a->balance[2],a->balance[3],a->balance[4]);
+    RequestSendMail(c,actor,"Bank balance",body);
+}
+static void Queue(Connection *c,const char *actor) {
+    char body[900]; size_t i,n=0,used=0;
+    if(!IsAdmin(c,actor)){RequestSendMail(c,actor,"Bank","Admin only.");return;}
+    used+=(size_t)snprintf(body+used,sizeof(body)-used,"Pending bank requests:\n");
+    for(i=0;i<request_count&&n<8;i++) {
+        BankRequest *r=&requests[i]; if(r->status!=PENDING)continue;
+        if(used>=sizeof(body)-100)break;
+        used+=(size_t)snprintf(body+used,sizeof(body)-used,"#%u %s %s %" PRIu64 " %s\n",
+          r->id,r->type==DEPOSIT?"DEPOSIT":"WITHDRAW",ResourceName(r->resource),r->amount,r->player);
+        n++;
+    }
+    if(!n)snprintf(body+used,sizeof(body)-used,"No pending requests.");
+    RequestSendMail(c,actor,"Bank request queue",body);
+}
+static void NewRequest(Connection *c,const char *p,int type,int resource,uint64_t amount) {
+    BankEvent e; uint32_t id=next_id?next_id:1;
+    if(strlen(p)>=sizeof(c->transfer.target_name)) {
+        RequestSendMail(c,p,"Bank","Your game name is too long for the transfer module.");return;
+    }
+    if(request_count>=MAX_REQUESTS){RequestSendMail(c,p,"Bank","Request journal is full.");return;}
+    memset(&e,0,sizeof(e));e.type=EV_REQUEST;e.request_id=id;e.request_type=(uint8_t)type;
+    e.resource=(uint8_t)resource;e.amount=amount;snprintf(e.player,sizeof(e.player),"%s",p);
+    if(!AppendEvent(&e)){RequestSendMail(c,p,"Bank","Could not save request.");return;}
+    RequestSendMailFmt(c,p,"Bank request #%u",
+      "Recorded %s of %" PRIu64 " %s. %s",id,type==DEPOSIT?"deposit":"withdrawal",amount,
+      ResourceName((unsigned)resource),type==DEPOSIT?
+      "Send the resources in-game, then wait for officer confirmation.":
+      "An officer must approve the request before delivery starts.");
+}
+static void Approve(Connection *c,const char *actor,uint32_t id) {
+    BankRequest *r=FindRequest(id); BankEvent e; uint32_t current=0,reserve=0;
+    if(!IsAdmin(c,actor)){RequestSendMail(c,actor,"Bank","Admin only.");return;}
+    if(!r||r->status!=PENDING){RequestSendMail(c,actor,"Bank","Request not found or not pending.");return;}
+    memset(&e,0,sizeof(e));e.request_id=id;
+    if(r->type==DEPOSIT) {
+        e.type=EV_DEPOSIT_DONE;
+        if(!AppendEvent(&e)){RequestSendMail(c,actor,"Bank","Could not save deposit confirmation.");return;}
+        RequestSendMailFmt(c,actor,"Deposit confirmed","Request #%u credited to %s: %" PRIu64 " %s.",
+          id,r->player,r->amount,ResourceName(r->resource));
+        RequestSendMailFmt(c,r->player,"Deposit confirmed","Your deposit #%u was verified and added to your balance.",id);
+        return;
+    }
+    if(r->amount>UINT32_MAX||c->transfer.state!=TRANSFER_IDLE||c->supply_capacity==0) {
+        RequestSendMail(c,actor,"Bank","Transfer busy, amount too large, or Trading Post capacity unavailable.");return;
+    }
+    switch(r->resource) {
+      case 0:current=c->resources.food;reserve=c->bank.reserve.food;break;
+      case 1:current=c->resources.rock;reserve=c->bank.reserve.rock;break;
+      case 2:current=c->resources.wood;reserve=c->bank.reserve.wood;break;
+      case 3:current=c->resources.ore;reserve=c->bank.reserve.ore;break;
+      case 4:current=c->resources.gold;reserve=c->bank.reserve.gold;break;
+      default:return;
+    }
+    if(current<=reserve||r->amount>(uint64_t)(current-reserve)) {
+        RequestSendMail(c,actor,"Bank","Not enough bot resources after configured reserve.");return;
+    }
+    e.type=EV_WITHDRAW_APPROVED;
+    if(!AppendEvent(&e)){RequestSendMail(c,actor,"Bank","Could not save approval.");return;}
+    c->transfer.amount=(uint32_t)r->amount;c->transfer.remaining=(uint32_t)r->amount;
+    c->transfer.resource_type=(ResourceType)r->resource;
+    snprintf(c->transfer.target_name,sizeof(c->transfer.target_name),"%s",r->player);
+    c->transfer.state=TRANSFER_FIND_TARGET;pending_withdrawal=id;
+    RequestSendMailFmt(c,actor,"Withdrawal approved","Request #%u: delivery of %" PRIu64 " %s to %s started.",
+      id,r->amount,ResourceName(r->resource),r->player);
+    RequestSendMailFmt(c,r->player,"Withdrawal approved","Request #%u approved. Delivery has started.",id);
+}
+static void Reject(Connection *c,const char *actor,uint32_t id) {
+    BankRequest *r=FindRequest(id);BankEvent e;
+    if(!IsAdmin(c,actor)){RequestSendMail(c,actor,"Bank","Admin only.");return;}
+    if(!r||r->status!=PENDING){RequestSendMail(c,actor,"Bank","Request not found or not pending.");return;}
+    memset(&e,0,sizeof(e));e.type=EV_REJECT;e.request_id=id;
+    if(!AppendEvent(&e)){RequestSendMail(c,actor,"Bank","Could not save rejection.");return;}
+    RequestSendMailFmt(c,actor,"Request rejected","Request #%u rejected.",id);
+    RequestSendMailFmt(c,r->player,"Bank request rejected","Your request #%u was rejected.",id);
+}
+static void HuntReportCommand(Connection *c,const char *p,const char *monster,
+                              unsigned level,unsigned count,unsigned hits) {
+    BankEvent e;
+    if(!IsMember(c,p)){RequestSendMail(c,p,"Hunt report","Roster not loaded or player is not in this alliance.");return;}
+    if(!monster||strlen(monster)<2||strlen(monster)>=sizeof(e.monster)||
+       strpbrk(monster,"|,;")||level<1||level>5||count<1||count>100||hits<1||hits>1000) {
+        RequestSendMail(c,p,"Hunt report","Usage: $hunt report monster 3 1 5");return;
+    }
+    if(hunt_count>=MAX_HUNTS){RequestSendMail(c,p,"Hunt report","Hunt log is full.");return;}
+    memset(&e,0,sizeof(e));e.type=EV_HUNT;e.level=(uint8_t)level;e.count=(uint8_t)count;
+    e.hits=(uint16_t)hits;snprintf(e.player,sizeof(e.player),"%s",p);
+    snprintf(e.monster,sizeof(e.monster),"%s",monster);
+    if(!AppendEvent(&e)){RequestSendMail(c,p,"Hunt report","Could not save report.");return;}
+    RequestSendMailFmt(c,p,"Hunt report saved","%s Lv.%u x%u, %u hits recorded.",monster,level,count,hits);
+}
+static void HuntTop(Connection *c,const char *p) {
+    HuntScore s[MAX_SCORES];size_t n=0,i,j,used=0;char body[1000];
+    memset(s,0,sizeof(s));
+    for(i=0;i<hunt_count;i++) {
+        for(j=0;j<n;j++)if(!strcmp(s[j].name,hunts[i].player))break;
+        if(j==n){if(n>=MAX_SCORES)continue;snprintf(s[j].name,sizeof(s[j].name),"%s",hunts[i].player);n++;}
+        s[j].hits+=hunts[i].hits;s[j].reports++;
+    }
+    for(i=0;i<n;i++)for(j=i+1;j<n;j++)if(s[j].hits>s[i].hits){HuntScore t=s[i];s[i]=s[j];s[j]=t;}
+    used=(size_t)snprintf(body,sizeof(body),"Hunt leaderboard (reported hits):\n");
+    if(!n)snprintf(body+used,sizeof(body)-used,"No reports yet.");
+    for(i=0;i<n&&i<10&&used<sizeof(body)-80;i++)
+        used+=(size_t)snprintf(body+used,sizeof(body)-used,"%u. %s - %" PRIu64 " hits (%u reports)\n",
+          (unsigned)(i+1),s[i].name,s[i].hits,s[i].reports);
+    RequestSendMail(c,p,"Alliance hunt leaderboard",body);
+}
+void BankHandleCommand(Connection *c,const char *player,const char *command) {
+    char sub[24]={0},a[40]={0},b[40]={0},d[40]={0},e[40]={0};
+    uint64_t amount;unsigned long id;char *end;int resource;
+    if(!c||!player||!command)return;BankInit();
+    if(!strncmp(command,"bank",4)&&(command[4]=='\0'||command[4]==' ')) {
+        const char *args=command+4;while(*args==' ')args++;
+        if(sscanf(args,"%23s %39s %39s",sub,a,b)<1){Help(c,player);return;}
+        if(!strcmp(sub,"help")){Help(c,player);return;}
+        if(!strcmp(sub,"bal")||!strcmp(sub,"balance")){Balance(c,player,a);return;}
+        if(!strcmp(sub,"queue")){Queue(c,player);return;}
+        if(!strcmp(sub,"deposit")||!strcmp(sub,"withdraw")) {
+            resource=ParseResource(a);
+            if(resource<0||!ParseAmount(b,&amount)){RequestSendMail(c,player,"Bank usage","$bank deposit food 25m\n$bank withdraw stone 5m");return;}
+            if(!IsMember(c,player)){RequestSendMail(c,player,"Bank","Roster not loaded or you are not a member.");return;}
+            NewRequest(c,player,!strcmp(sub,"deposit")?DEPOSIT:WITHDRAW,resource,amount);return;
+        }
+        if(!strcmp(sub,"approve")||!strcmp(sub,"reject")) {
+            id=strtoul(a,&end,10);
+            if(!a[0]||end==a||*end||!id||id>UINT32_MAX){RequestSendMail(c,player,"Bank usage","$bank approve <id> or $bank reject <id>");return;}
+            if(!strcmp(sub,"approve"))Approve(c,player,(uint32_t)id);else Reject(c,player,(uint32_t)id);
+            return;
+        }
+        Help(c,player);return;
+    }
+    if(!strncmp(command,"hunt",4)&&(command[4]=='\0'||command[4]==' ')) {
+        const char *args=command+4;while(*args==' ')args++;
+        if(sscanf(args,"%23s %39s %39s %39s %39s",sub,a,b,d,e)<1){Help(c,player);return;}
+        if(!strcmp(sub,"top")||!strcmp(sub,"leaderboard")){HuntTop(c,player);return;}
+        if(!strcmp(sub,"report")) {
+            char *p1,*p2,*p3;unsigned long lv=strtoul(b,&p1,10),ct=strtoul(d,&p2,10),ht=strtoul(e,&p3,10);
+            if(!a[0]||p1==b||*p1||p2==d||*p2||p3==e||*p3){RequestSendMail(c,player,"Hunt usage","$hunt report monster 3 1 5");return;}
+            HuntReportCommand(c,player,a,(unsigned)lv,(unsigned)ct,(unsigned)ht);return;
+        }
+        Help(c,player);
+    }
+}
+void BankTransferTick(Connection *c) {
+    BankEvent e;BankRequest *r;
+    if(!c||!pending_withdrawal)return;
+    if(c->transfer.state!=TRANSFER_COMPLETE&&c->transfer.state!=TRANSFER_FAILED)return;
+    r=FindRequest(pending_withdrawal);memset(&e,0,sizeof(e));e.request_id=pending_withdrawal;
+    e.type=(r&&c->transfer.state==TRANSFER_COMPLETE)?EV_WITHDRAW_DONE:EV_WITHDRAW_FAILED;
+    if(AppendEvent(&e)) {
+        if(r)RequestSendMailFmt(c,r->player,
+          e.type==EV_WITHDRAW_DONE?"Withdrawal completed":"Withdrawal failed",
+          e.type==EV_WITHDRAW_DONE?
+          "Request #%u delivered; bank balance debited.":"Request #%u failed; no balance was debited.",r->id);
+        pending_withdrawal=0;
+    }
+}
