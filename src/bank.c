@@ -219,6 +219,16 @@ static void Approve(Connection *c,const char *actor,uint32_t id) {
     if(r->amount>UINT32_MAX||c->transfer.state!=TRANSFER_IDLE||c->supply_capacity==0) {
         RequestSendMail(c,actor,"Bank","Transfer busy, amount too large, or Trading Post capacity unavailable.");return;
     }
+    size_t i;
+    for(i=0;i<request_count;i++) {
+        if(requests[i].status==APPROVED && requests[i].type==WITHDRAW) {
+            RequestSendMail(c,actor,"Bank","Another withdrawal is still unresolved. Reconcile it before approving a new one.");return;
+        }
+    }
+    BankAccount *member_account=FindAccount(r->player,0);
+    if(!member_account || r->resource>=5 || member_account->balance[r->resource]<r->amount) {
+        RequestSendMail(c,actor,"Bank","Member ledger balance is insufficient for this withdrawal.");return;
+    }
     switch(r->resource) {
       case 0:current=c->resources.food;reserve=c->bank.reserve.food;break;
       case 1:current=c->resources.rock;reserve=c->bank.reserve.rock;break;
