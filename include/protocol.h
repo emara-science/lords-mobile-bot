@@ -75,6 +75,8 @@ void RecvResources(Connection *c, const uint8_t *data, uint16_t size);
 void RecvBlackMarket_Data(Connection *c, const uint8_t *data, uint16_t size);
 void RecvBlackMarket_Buy(Connection *c, const uint8_t *data, uint16_t size);
 void RecvMailInfo(Connection *c, const uint8_t *data, uint16_t size);
+void RecvResourceHelpReportInfo(Connection *c, const uint8_t *data, uint16_t size);
+void RecvMonsterReportInfo(Connection *c, const uint8_t *data, uint16_t size);
 
 
 void RecvAllyPoint(Connection *c, const uint8_t *data);

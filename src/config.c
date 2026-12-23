@@ -265,6 +265,10 @@ static bool ParserConfig(Connection *c, const char *key, const char *value) {
 		return ParseShieldPriority(c, value);
 	}
 	
+	if (strcmp(key, "cloud.sync_token") == 0) {
+        return CopyConfigValue(c->bot.cloud_sync_token, sizeof(c->bot.cloud_sync_token), value);
+    }
+	
 	if (strcmp(key, "admin.name") == 0) {
 		strncpy(c->bot.admin_name, value, sizeof(c->bot.admin_name) - 1);
 		c->bot.admin_name[sizeof(c->bot.admin_name) - 1] = '\0';

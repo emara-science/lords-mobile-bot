@@ -14,6 +14,8 @@
 #include "packet_enum.h"
 
 #include "command.h"
+#include "bank.h"
+#include "cloud_sync.h"
 
 // included mapping for debugging purpose 
 #include "packet_map.h"
@@ -73,6 +75,7 @@ void BotTick(Connection *c)
 	// 
 	// DarknestRallyTick(c);
 	
+	BankTransferTick(c);
 	ResourceTransferTick(c);
 	
 }
@@ -127,6 +130,7 @@ void ProcessConnection(Connection *c)
 	while (1) {
 		// Tick 
 		BotTick(c);
+		SealCloudSyncTick(c);
 		
 		/*
 		time_t now = time(NULL);
@@ -287,6 +291,12 @@ void ProcessConnection(Connection *c)
 					if (c->chat.message[0] != c->bot.command_prefix) {
 						printf("[MAIL] [%s]: %s\n", c->mail.sender_name, c->mail.content);
 					}
+					break;
+				case _MSG_RESP_RESHELPREPORTINFO:
+					RecvResourceHelpReportInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
+					break;
+				case _MSG_RESP_MONSTERREPORTINFO:
+					RecvMonsterReportInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
 					break;
 				case _MSG_RESP_ALLYPOINT: 
 					RecvAllyPoint(c, s->buffer + s->parse_pos + 4);
@@ -826,6 +836,7 @@ int main(int argc, const char *argv[]) {
 	}
 	
 	LOGI("Configuration loaded\n");
+	BankInit();
 	
 	// Establish TCP connection to server and store socket descriptor in client
 	client.sock = connect_server(client.gateway_server.addr, client.gateway_server.port);

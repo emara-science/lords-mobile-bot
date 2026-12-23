@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include "items.h"
 #include "protocol.h"
+#include "bank.h"
 
 /*
  * NOTE:
@@ -31,11 +32,24 @@ void format_number2(uint64_t num, char *out, size_t size) {
 void ShowBankBalance(Connection *c, const char *player_name);
 
 
+static bool PlayerNameEqual(const char *a, const char *b)
+{
+    if (a == NULL || b == NULL)
+        return false;
+    while (*a != '\0' && *b != '\0') {
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
+            return false;
+        ++a;
+        ++b;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
 static bool IsAdmin(const Connection *c, const char *player_name)
 {
     return c != NULL && player_name != NULL &&
            c->bot.admin_name[0] != '\0' &&
-           strcmp(player_name, c->bot.admin_name) == 0;
+           PlayerNameEqual(player_name, c->bot.admin_name);
 }
 
 static bool RequireAdmin(Connection *c, const char *player_name)
@@ -87,6 +101,12 @@ void command_handler(Connection *c, const char *player_name, const char *message
         return;
 
     ++message; /* Skip command prefix. */
+
+    if ((strncmp(message, "bank", 4) == 0 && (message[4] == '\0' || message[4] == ' ')) ||
+        (strncmp(message, "hunt", 4) == 0 && (message[4] == '\0' || message[4] == ' '))) {
+        BankHandleCommand(c, player_name, message);
+        return;
+    }
 
     if (strncmp(message, "food", 4) == 0 &&
         (message[4] == '\0' || message[4] == ' ')) {
@@ -192,7 +212,7 @@ static void ResourceCommandHandler(
 
 	if (c->transfer.state != TRANSFER_IDLE) {
 		// Same player -> replace current pending request 
-		if (strcmp(c->transfer.target_name, player_name) == 0) {
+		if (PlayerNameEqual(c->transfer.target_name, player_name)) {
 			memset(&c->transfer, 0, sizeof(c->transfer));
 			c->transfer.state = TRANSFER_IDLE;
 			// Continue below and assign the new request 
@@ -337,7 +357,7 @@ uint64_t GetBagGold(Connection *c) {
 
 
 void ShowBankBalance(Connection *c, const char *player_name) {
-	if (strcmp(c->bot.admin_name, player_name) != 0) {
+	if (!PlayerNameEqual(c->bot.admin_name, player_name)) {
 		// Return message if necessary 
 		RequestSendMail(c, player_name, "Unauthorize", "You don't have permission to see bank balance!.");
 		return;

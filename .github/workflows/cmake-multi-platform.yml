@@ -20,6 +20,10 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
 
+    - name: Install Linux HTTPS development dependency
+      if: runner.os == 'Linux'
+      run: sudo apt-get update && sudo apt-get install --yes libcurl4-openssl-dev
+
     - name: Configure CMake
       run: cmake -B build
 
