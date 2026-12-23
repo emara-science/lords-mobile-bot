@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include "items.h"
 #include "protocol.h"
+#include "bank.h"
 
 /*
  * NOTE:
@@ -87,6 +88,12 @@ void command_handler(Connection *c, const char *player_name, const char *message
         return;
 
     ++message; /* Skip command prefix. */
+
+    if ((strncmp(message, "bank", 4) == 0 && (message[4] == '\0' || message[4] == ' ')) ||
+        (strncmp(message, "hunt", 4) == 0 && (message[4] == '\0' || message[4] == ' '))) {
+        BankHandleCommand(c, player_name, message);
+        return;
+    }
 
     if (strncmp(message, "food", 4) == 0 &&
         (message[4] == '\0' || message[4] == ' ')) {
