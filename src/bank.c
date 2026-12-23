@@ -81,7 +81,7 @@ static BankRequest *FindRequest(uint32_t id) {
     size_t i; for(i=0;i<request_count;i++)if(requests[i].id==id)return &requests[i];
     return NULL;
 }
-static void ApplyEvent(const BankEvent *e) {
+static int SeenReport(const uint32_t *ids, size_t count, uint32_t serial) {\n    size_t i; for(i=0;i<count;i++) if(ids[i]==serial) return 1; return 0;\n}\nstatic void ApplyEvent(const BankEvent *e) {
     BankRequest *r; BankAccount *a;
     switch(e->type) {
     case EV_REQUEST:
@@ -394,7 +394,77 @@ void BankHandleCommand(Connection *c,const char *player,const char *command) {
         Help(c,player);
     }
 }
-void BankTransferTick(Connection *c) {
+
+void BankHandleResourceReport(Connection *c, uint32_t serial, const char *sender,
+                              uint8_t result, const uint32_t resources[5])
+{
+    size_t i, j, nonzero=0, match_count=0;
+    int resource=-1;
+    BankRequest *match=NULL;
+    BankEvent e;
+
+    if(!c || !serial || !sender || !*sender || !resources) return;
+    BankInit();
+    if(result!=0 || !IsMember(c,sender)) return;
+
+    for(i=0;i<5;i++) {
+        if(resources[i]) { nonzero++; resource=(int)i; }
+    }
+    if(nonzero!=1 || resource<0) return;
+
+    for(i=0;i<request_count;i++) {
+        BankRequest *r=&requests[i];
+        if(r->type==DEPOSIT && r->status==PENDING &&
+           r->resource==(uint8_t)resource && r->amount==resources[resource] &&
+           strcmp(r->player,sender)==0) {
+            match=r; match_count++;
+        }
+    }
+    /* A report is credited only when exactly one pending request matches all fields. */
+    if(match_count!=1 || SeenReport(deposit_report_ids,deposit_report_count,serial))
+        return;
+
+    memset(&e,0,sizeof(e));
+    e.type=EV_DEPOSIT_REPORT;
+    e.request_id=match->id;
+    e.amount=serial; /* EV_DEPOSIT_REPORT stores the report serial here for replay-safe dedupe. */
+    if(!AppendEvent(&e)) return;
+
+    RequestSendMailFmt(c,sender,"Deposit verified",
+        "Game report #%u matched your pending deposit request #%u. The resources were credited.",
+        serial,match->id);
+    for(j=0;j<request_count;j++) {
+        if(requests[j].id==match->id) {
+            RequestSendMailFmt(c,c->bot.admin_name,"Bank deposit credited",
+                "Report #%u verified %s: %" PRIu64 " %s (request #%u).",
+                serial,sender,match->amount,ResourceName(match->resource),match->id);
+            break;
+        }
+    }
+}
+
+void BankHandleMonsterReport(Connection *c, uint32_t serial, uint32_t monster_id,
+                             uint8_t level, uint8_t result, uint8_t hits)
+{
+    BankEvent e;
+    if(!c || !serial || !c->player.name[0] || level<1 || level>5 || !hits)
+        return;
+    BankInit();
+    if(SeenReport(hunt_report_ids,hunt_report_count,serial)) return;
+
+    memset(&e,0,sizeof(e));
+    e.type=EV_HUNT;
+    e.request_id=serial; /* non-zero report serial makes this record idempotent. */
+    e.level=level;
+    e.count=(result==0)?1:0;
+    e.hits=hits;
+    snprintf(e.player,sizeof(e.player),"%s",c->player.name);
+    snprintf(e.monster,sizeof(e.monster),"monster-%u",monster_id);
+    if(AppendEvent(&e))
+        printf("[HUNT] Recorded game report #%u for %s, monster %u Lv.%u, result=%u, hits=%u\n",
+               serial,c->player.name,monster_id,level,result,hits);
+}
+\nvoid BankTransferTick(Connection *c) {
     BankEvent e;BankRequest *r;
     if(!c||!pending_withdrawal)return;
     if(c->transfer.state!=TRANSFER_COMPLETE&&c->transfer.state!=TRANSFER_FAILED)return;
