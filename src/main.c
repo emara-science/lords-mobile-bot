@@ -15,6 +15,7 @@
 
 #include "command.h"
 #include "bank.h"
+#include "cloud_sync.h"
 
 // included mapping for debugging purpose 
 #include "packet_map.h"
@@ -129,6 +130,7 @@ void ProcessConnection(Connection *c)
 	while (1) {
 		// Tick 
 		BotTick(c);
+		SealCloudSyncTick(c);
 		
 		/*
 		time_t now = time(NULL);
