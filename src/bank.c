@@ -4,6 +4,7 @@
 #include <inttypes.h>
 #include <limits.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -31,7 +32,11 @@ typedef struct {
     char monster[32];
 } BankEvent;
 typedef struct { char name[14]; uint64_t balance[5]; } BankAccount;
-typedef struct { uint32_t id; char player[14]; uint8_t type, resource, status; uint64_t amount; } BankRequest;
+typedef struct { uint32_t id; char player[14]; uint8_t type, resource, status; uint64_t amount; int64_t created_at; } BankRequest;
+typedef struct { char player[14]; uint8_t resource; char type[12]; int64_t delta, timestamp; uint32_t request_id; } CloudBankTransaction;
+#define MAX_BANK_TRANSACTIONS 4096
+static CloudBankTransaction cloud_transactions[MAX_BANK_TRANSACTIONS];
+static size_t cloud_transaction_count;
 typedef struct { char player[14], monster[32]; uint8_t level, count, result; uint16_t hits; uint32_t serial, monster_id; int64_t timestamp; } HuntReport;
 typedef struct { char name[14]; uint64_t hits; uint32_t reports; } HuntScore;
 
@@ -44,6 +49,19 @@ static uint32_t next_id=1, pending_withdrawal;
 static uint32_t deposit_report_ids[MAX_REPORT_IDS], hunt_report_ids[MAX_REPORT_IDS];
 static size_t deposit_report_count, hunt_report_count;
 static int initialized;
+static uint64_t bank_revision;
+static void AddCloudTransaction(const BankEvent *e, const BankRequest *r, const char *type, int sign) {
+    CloudBankTransaction *t;
+    if (!e || !r || cloud_transaction_count >= MAX_BANK_TRANSACTIONS || r->amount > (uint64_t)INT64_MAX) return;
+    t = &cloud_transactions[cloud_transaction_count++];
+    memset(t, 0, sizeof(*t));
+    snprintf(t->player, sizeof(t->player), "%s", r->player);
+    snprintf(t->type, sizeof(t->type), "%s", type);
+    t->resource = r->resource;
+    t->delta = sign > 0 ? (int64_t)r->amount : -(int64_t)r->amount;
+    t->timestamp = e->timestamp;
+    t->request_id = r->id;
+}
 
 static int PlayerNameEqual(const char *a, const char *b) {
     if(!a || !b) return 0;
@@ -104,7 +122,7 @@ static void ApplyEvent(const BankEvent *e) {
         if(request_count<MAX_REQUESTS) {
             r=&requests[request_count++]; memset(r,0,sizeof(*r));
             r->id=e->request_id; snprintf(r->player,sizeof(r->player),"%s",e->player);
-            r->type=e->request_type; r->resource=e->resource; r->amount=e->amount; r->status=PENDING;
+            r->type=e->request_type; r->resource=e->resource; r->amount=e->amount; r->status=PENDING; r->created_at=e->timestamp;
             if(e->request_id>=next_id)next_id=e->request_id+1;
         } break;
     case EV_REJECT:
@@ -114,7 +132,7 @@ static void ApplyEvent(const BankEvent *e) {
         if(r&&r->status==PENDING&&r->resource<5) {
             a=FindAccount(r->player,1);
             if(a&&UINT64_MAX-a->balance[r->resource]>=r->amount) {
-                a->balance[r->resource]+=r->amount; r->status=COMPLETED;
+                a->balance[r->resource]+=r->amount; r->status=COMPLETED; AddCloudTransaction(e,r,"deposit",1);
             }
         } break;
     case EV_WITHDRAW_APPROVED:
@@ -124,7 +142,7 @@ static void ApplyEvent(const BankEvent *e) {
         if(r&&r->status==APPROVED&&r->resource<5) {
             a=FindAccount(r->player,0);
             if(a&&a->balance[r->resource]>=r->amount) {
-                a->balance[r->resource]-=r->amount; r->status=COMPLETED;
+                a->balance[r->resource]-=r->amount; r->status=COMPLETED; AddCloudTransaction(e,r,"withdraw",-1);
             }
         } break;
     case EV_WITHDRAW_FAILED:
@@ -138,6 +156,7 @@ static void ApplyEvent(const BankEvent *e) {
             if(a && UINT64_MAX-a->balance[r->resource]>=r->amount) {
                 a->balance[r->resource]+=r->amount;
                 r->status=COMPLETED;
+                AddCloudTransaction(e,r,"deposit",1);
                 deposit_report_ids[deposit_report_count++]=(uint32_t)e->amount;
             }
         }
@@ -165,7 +184,7 @@ static int AppendEvent(BankEvent *e) {
     ok=fwrite(e,sizeof(*e),1,f)==1;
     if(ok)ok=fflush(f)==0;
     if(fclose(f)!=0)ok=0;
-    if(ok)ApplyEvent(e);
+    if(ok) { ApplyEvent(e); bank_revision++; }
     return ok;
 }
 void BankInit(void) {
@@ -516,6 +535,42 @@ void BankTransferTick(Connection *c) {
     }
 }
 
+
+static int BankJsonAppend(char *dst,size_t cap,size_t *used,const char *fmt,...) {
+    va_list ap; int n; if(*used>=cap)return 0;
+    va_start(ap,fmt); n=vsnprintf(dst+*used,cap-*used,fmt,ap); va_end(ap);
+    if(n<0||(size_t)n>=cap-*used)return 0; *used+=(size_t)n; return 1;
+}
+static int BankJsonString(char *dst,size_t cap,size_t *used,const char *s) {
+    const unsigned char *p=(const unsigned char *)(s?s:"");
+    if(!BankJsonAppend(dst,cap,used,"\""))return 0;
+    for(;*p;p++){if(*p=='"'||*p=='\\'){if(!BankJsonAppend(dst,cap,used,"\\%c",*p))return 0;}
+      else if(*p<0x20){if(!BankJsonAppend(dst,cap,used,"\\u%04x",(unsigned)*p))return 0;}
+      else if(!BankJsonAppend(dst,cap,used,"%c",*p))return 0;}
+    return BankJsonAppend(dst,cap,used,"\"");
+}
+static const char *BankStatusName(unsigned s) {
+    switch(s){case PENDING:return "pending";case APPROVED:return "approved";case REJECTED:return "rejected";case COMPLETED:return "completed";case FAILED:return "failed";default:return "unknown";}
+}
+uint64_t BankGetCloudRevision(void){BankInit();return bank_revision;}
+int BankAppendCloudJson(char *dst,size_t cap,size_t *used) {
+    size_t i; BankInit();
+    if(!BankJsonAppend(dst,cap,used,",\"bank_accounts\":["))return 0;
+    for(i=0;i<account_count;i++){BankAccount *a=&accounts[i];if(i&&!BankJsonAppend(dst,cap,used,","))return 0;
+      if(!BankJsonAppend(dst,cap,used,"{\"game_name\":")||!BankJsonString(dst,cap,used,a->name)||
+      !BankJsonAppend(dst,cap,used,",\"food\":\"%" PRIu64 "\",\"stone\":\"%" PRIu64 "\",\"wood\":\"%" PRIu64 "\",\"ore\":\"%" PRIu64 "\",\"gold\":\"%" PRIu64 "\"}",a->balance[0],a->balance[1],a->balance[2],a->balance[3],a->balance[4]))return 0;}
+    if(!BankJsonAppend(dst,cap,used,"],\"bank_requests\":["))return 0;
+    for(i=0;i<request_count;i++){BankRequest *r=&requests[i];if(i&&!BankJsonAppend(dst,cap,used,","))return 0;
+      if(!BankJsonAppend(dst,cap,used,"{\"local_id\":%u,\"client_request_id\":\"wise-seal-%u\",\"game_name\":",r->id,r->id)||
+      !BankJsonString(dst,cap,used,r->player)||
+      !BankJsonAppend(dst,cap,used,",\"request_type\":\"%s\",\"resource\":\"%s\",\"amount\":\"%" PRIu64 "\",\"status\":\"%s\",\"created_at\":%" PRId64 "}",r->type==DEPOSIT?"deposit":"withdraw",ResourceName(r->resource),r->amount,BankStatusName(r->status),r->created_at))return 0;}
+    if(!BankJsonAppend(dst,cap,used,"],\"bank_transactions\":["))return 0;
+    for(i=0;i<cloud_transaction_count;i++){CloudBankTransaction *t=&cloud_transactions[i];if(i&&!BankJsonAppend(dst,cap,used,","))return 0;
+      if(!BankJsonAppend(dst,cap,used,"{\"client_request_id\":\"wise-seal-%u\",\"idempotency_key\":\"wise-seal-%u-%s\",\"game_name\":",t->request_id,t->request_id,t->type)||
+      !BankJsonString(dst,cap,used,t->player)||
+      !BankJsonAppend(dst,cap,used,",\"transaction_type\":\"%s\",\"resource\":\"%s\",\"amount_delta\":\"%" PRId64 "\",\"created_at\":%" PRId64 "}",t->type,ResourceName(t->resource),t->delta,t->timestamp))return 0;}
+    return BankJsonAppend(dst,cap,used,"]");
+}
 
 size_t BankGetCloudHunts(CloudHuntReport *out, size_t capacity)
 {
