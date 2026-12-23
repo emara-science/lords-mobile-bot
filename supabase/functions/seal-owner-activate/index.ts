@@ -51,7 +51,11 @@ Deno.serve(async (req: Request) => {
   const config = rows?.[0];
   if (!config) return json({ error: "activation_not_provisioned" }, 503);
   if (!config.owner_game_name) return json({ error: "owner_identity_not_configured" }, 409);
-  if (config.activated) return json({ role: "owner", activated: true, game_name: config.activated_game_name });
+  if (config.activated) {
+    if (sender === config.activated_game_name)
+      return json({ role: "owner", activated: true, game_name: config.activated_game_name });
+    return json({ error: "activation_already_used" }, 403);
+  }
   if (config.locked_until && Date.parse(config.locked_until) > Date.now()) {
     return json({ error: "temporarily_locked" }, 423);
   }
