@@ -36,13 +36,13 @@ static bool PlayerNameEqual(const char *a, const char *b)
 {
     if (a == NULL || b == NULL)
         return false;
-    while (*a != '\\0' && *b != '\\0') {
+    while (*a != '\0' && *b != '\0') {
         if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
             return false;
         ++a;
         ++b;
     }
-    return *a == '\\0' && *b == '\\0';
+    return *a == '\0' && *b == '\0';
 }
 
 static bool IsAdmin(const Connection *c, const char *player_name)
