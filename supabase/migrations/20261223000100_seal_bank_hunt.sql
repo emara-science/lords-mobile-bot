@@ -109,32 +109,43 @@ create index if not exists bank_transactions_member_idx on public.bank_transacti
 create index if not exists hunt_reports_leaderboard_idx on public.hunt_reports(alliance_id, occurred_at desc, monster_type, monster_level);
 create index if not exists audit_logs_alliance_idx on public.audit_logs(alliance_id, created_at desc);
 
-create or replace function public.is_alliance_member(target_alliance uuid)
+-- These narrowly scoped SECURITY DEFINER helpers live outside the exposed
+-- public schema to avoid recursive RLS evaluation on alliance_members.
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
+create or replace function private.is_alliance_member(target_alliance uuid)
 returns boolean
-language sql stable security invoker
+language sql stable security definer
 set search_path = ''
-as $$
-  select exists (
+as $
+  select (select auth.uid()) is not null and exists (
     select 1 from public.alliance_members m
     where m.alliance_id = target_alliance
       and m.user_id = (select auth.uid())
       and m.active
   );
-$$;
+$;
 
-create or replace function public.has_alliance_role(target_alliance uuid, allowed_roles text[])
+create or replace function private.has_alliance_role(target_alliance uuid, allowed_roles text[])
 returns boolean
-language sql stable security invoker
+language sql stable security definer
 set search_path = ''
-as $$
-  select exists (
+as $
+  select (select auth.uid()) is not null and exists (
     select 1 from public.alliance_members m
     where m.alliance_id = target_alliance
       and m.user_id = (select auth.uid())
       and m.active
       and m.role = any(allowed_roles)
   );
-$$;
+$;
+
+revoke all on function private.is_alliance_member(uuid) from public, anon;
+revoke all on function private.has_alliance_role(uuid, text[]) from public, anon;
+grant execute on function private.is_alliance_member(uuid) to authenticated;
+grant execute on function private.has_alliance_role(uuid, text[]) to authenticated;
 
 alter table public.alliances enable row level security;
 alter table public.alliance_members enable row level security;
@@ -146,21 +157,21 @@ alter table public.audit_logs enable row level security;
 
 create policy "alliance members can view their alliance"
 on public.alliances for select to authenticated
-using (public.is_alliance_member(id));
+using (private.is_alliance_member(id));
 
 create policy "members can view their roster"
 on public.alliance_members for select to authenticated
-using (public.is_alliance_member(alliance_id));
+using (private.is_alliance_member(alliance_id));
 
 create policy "leaders can manage roster"
 on public.alliance_members for all to authenticated
-using (public.has_alliance_role(alliance_id, array['leader']))
-with check (public.has_alliance_role(alliance_id, array['leader']));
+using (private.has_alliance_role(alliance_id, array['leader']))
+with check (private.has_alliance_role(alliance_id, array['leader']));
 
 create policy "members view own bank account, officers view all"
 on public.bank_accounts for select to authenticated
 using (
-  public.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer','auditor'])
+  private.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer','auditor'])
   or exists (
     select 1 from public.alliance_members m
     where m.id = member_id and m.user_id = (select auth.uid()) and m.active
@@ -169,13 +180,13 @@ using (
 
 create policy "officers update bank accounts"
 on public.bank_accounts for update to authenticated
-using (public.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']))
-with check (public.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']));
+using (private.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']))
+with check (private.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']));
 
 create policy "members create own bank requests"
 on public.bank_requests for insert to authenticated
 with check (
-  public.is_alliance_member(alliance_id)
+  private.is_alliance_member(alliance_id)
   and exists (
     select 1 from public.alliance_members m
     where m.id = member_id and m.user_id = (select auth.uid()) and m.active
@@ -185,7 +196,7 @@ with check (
 create policy "members see own requests, officers see queue"
 on public.bank_requests for select to authenticated
 using (
-  public.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer','auditor'])
+  private.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer','auditor'])
   or exists (
     select 1 from public.alliance_members m
     where m.id = member_id and m.user_id = (select auth.uid()) and m.active
@@ -194,13 +205,13 @@ using (
 
 create policy "officers review requests"
 on public.bank_requests for update to authenticated
-using (public.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']))
-with check (public.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']));
+using (private.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']))
+with check (private.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']));
 
 create policy "members and officers view ledger"
 on public.bank_transactions for select to authenticated
 using (
-  public.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer','auditor'])
+  private.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer','auditor'])
   or exists (
     select 1 from public.alliance_members m
     where m.id = member_id and m.user_id = (select auth.uid()) and m.active
@@ -209,12 +220,12 @@ using (
 
 create policy "officers append ledger entries"
 on public.bank_transactions for insert to authenticated
-with check (public.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']));
+with check (private.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']));
 
 create policy "members submit own hunt reports"
 on public.hunt_reports for insert to authenticated
 with check (
-  public.is_alliance_member(alliance_id)
+  private.is_alliance_member(alliance_id)
   and exists (
     select 1 from public.alliance_members m
     where m.id = member_id and m.user_id = (select auth.uid()) and m.active
@@ -223,12 +234,12 @@ with check (
 
 create policy "alliance members view hunt board"
 on public.hunt_reports for select to authenticated
-using (public.is_alliance_member(alliance_id));
+using (private.is_alliance_member(alliance_id));
 
 create policy "auditors and leaders view audit log"
 on public.audit_logs for select to authenticated
-using (public.has_alliance_role(alliance_id, array['leader','auditor']));
+using (private.has_alliance_role(alliance_id, array['leader','auditor']));
 
 create policy "officers append audit log"
 on public.audit_logs for insert to authenticated
-with check (public.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']));
+with check (private.has_alliance_role(alliance_id, array['leader','bank_manager','bank_officer']));
