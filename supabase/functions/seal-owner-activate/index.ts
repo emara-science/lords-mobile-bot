@@ -52,7 +52,7 @@ Deno.serve(async (req: Request) => {
   if (!config) return json({ error: "activation_not_provisioned" }, 503);
   if (!config.owner_game_name) return json({ error: "owner_identity_not_configured" }, 409);
   if (config.activated) {
-    if (sender === config.activated_game_name)
+    if (sender.toLowerCase() === String(config.activated_game_name).trim().toLowerCase())
       return json({ role: "owner", activated: true, game_name: config.activated_game_name });
     return json({ error: "activation_already_used" }, 403);
   }
@@ -60,7 +60,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "temporarily_locked" }, 423);
   }
 
-  const senderMatches = sender === config.owner_game_name;
+  const senderMatches = sender.toLowerCase() === String(config.owner_game_name).trim().toLowerCase();
   const codeMatches = equalConstantTime(await sha256(code), config.activation_code_hash);
   if (!senderMatches || !codeMatches) {
     const attempts = Number(config.failed_attempts ?? 0) + 1;
@@ -80,7 +80,7 @@ Deno.serve(async (req: Request) => {
     headers: { ...headers, prefer: "return=representation" },
     body: JSON.stringify({
       activated: true,
-      activated_game_name: sender,
+      activated_game_name: config.owner_game_name,
       activated_at: new Date().toISOString(),
       failed_attempts: 0,
       locked_until: null,
@@ -90,5 +90,5 @@ Deno.serve(async (req: Request) => {
   if (!update.ok) return json({ error: "activation_write_failed" }, 502);
   const updated = await update.json();
   if (!updated?.length) return json({ error: "activation_already_used" }, 409);
-  return json({ role: "owner", activated: true, game_name: sender });
+  return json({ role: "owner", activated: true, game_name: config.owner_game_name });
 });
