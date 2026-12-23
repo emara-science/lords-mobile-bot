@@ -1,4 +1,5 @@
 #include "bank.h"
+#include "protocol.h"
 #include <ctype.h>
 #include <inttypes.h>
 #include <limits.h>
@@ -177,10 +178,10 @@ static void Queue(Connection *c,const char *actor) {
     if(!IsAdmin(c,actor)){RequestSendMail(c,actor,"Bank","Admin only.");return;}
     used+=(size_t)snprintf(body+used,sizeof(body)-used,"Pending bank requests:\n");
     for(i=0;i<request_count&&n<8;i++) {
-        BankRequest *r=&requests[i]; if(r->status!=PENDING)continue;
+        BankRequest *r=&requests[i]; if(r->status!=PENDING&&r->status!=APPROVED)continue;
         if(used>=sizeof(body)-100)break;
         used+=(size_t)snprintf(body+used,sizeof(body)-used,"#%u %s %s %" PRIu64 " %s\n",
-          r->id,r->type==DEPOSIT?"DEPOSIT":"WITHDRAW",ResourceName(r->resource),r->amount,r->player);
+          r->id,r->type==DEPOSIT?"DEPOSIT":(r->status==APPROVED?"APPROVED/WITHDRAW":"WITHDRAW"),ResourceName(r->resource),r->amount,r->player);
         n++;
     }
     if(!n)snprintf(body+used,sizeof(body)-used,"No pending requests.");
@@ -247,6 +248,25 @@ static void Reject(Connection *c,const char *actor,uint32_t id) {
     RequestSendMailFmt(c,actor,"Request rejected","Request #%u rejected.",id);
     RequestSendMailFmt(c,r->player,"Bank request rejected","Your request #%u was rejected.",id);
 }
+static void ReconcileWithdrawal(Connection *c,const char *actor,uint32_t id,const char *result) {
+    BankRequest *r=FindRequest(id); BankEvent e;
+    if(!IsAdmin(c,actor)){RequestSendMail(c,actor,"Bank","Admin only.");return;}
+    if(!r||r->type!=WITHDRAW||r->status!=APPROVED) {
+        RequestSendMail(c,actor,"Bank","Only an approved withdrawal can be reconciled.");return;
+    }
+    if(pending_withdrawal==id && c->transfer.state!=TRANSFER_IDLE &&
+       c->transfer.state!=TRANSFER_COMPLETE && c->transfer.state!=TRANSFER_FAILED) {
+        RequestSendMail(c,actor,"Bank","A transfer is still active. Wait for it to finish before reconciliation.");return;
+    }
+    memset(&e,0,sizeof(e));e.request_id=id;
+    if(!strcmp(result,"done")) e.type=EV_WITHDRAW_DONE;
+    else if(!strcmp(result,"failed")) e.type=EV_WITHDRAW_FAILED;
+    else {RequestSendMail(c,actor,"Bank usage","$bank reconcile <id> done|failed");return;}
+    if(!AppendEvent(&e)){RequestSendMail(c,actor,"Bank","Could not save reconciliation.");return;}
+    if(pending_withdrawal==id)pending_withdrawal=0;
+    RequestSendMailFmt(c,actor,"Withdrawal reconciled","Request #%u marked %s.",id,result);
+    RequestSendMailFmt(c,r->player,"Withdrawal status updated","Request #%u marked %s by the bank administrator.",id,result);
+}
 static void HuntReportCommand(Connection *c,const char *p,const char *monster,
                               unsigned level,unsigned count,unsigned hits) {
     BankEvent e;
@@ -294,10 +314,14 @@ void BankHandleCommand(Connection *c,const char *player,const char *command) {
             if(!IsMember(c,player)){RequestSendMail(c,player,"Bank","Roster not loaded or you are not a member.");return;}
             NewRequest(c,player,!strcmp(sub,"deposit")?DEPOSIT:WITHDRAW,resource,amount);return;
         }
-        if(!strcmp(sub,"approve")||!strcmp(sub,"reject")) {
+        if(!strcmp(sub,"approve")||!strcmp(sub,"reject")||!strcmp(sub,"reconcile")) {
             id=strtoul(a,&end,10);
-            if(!a[0]||end==a||*end||!id||id>UINT32_MAX){RequestSendMail(c,player,"Bank usage","$bank approve <id> or $bank reject <id>");return;}
-            if(!strcmp(sub,"approve"))Approve(c,player,(uint32_t)id);else Reject(c,player,(uint32_t)id);
+            if(!a[0]||end==a||*end||!id||id>UINT32_MAX){
+                RequestSendMail(c,player,"Bank usage","$bank approve <id> | reject <id> | reconcile <id> done|failed");return;
+            }
+            if(!strcmp(sub,"approve"))Approve(c,player,(uint32_t)id);
+            else if(!strcmp(sub,"reject"))Reject(c,player,(uint32_t)id);
+            else ReconcileWithdrawal(c,player,(uint32_t)id,b);
             return;
         }
         Help(c,player);return;
