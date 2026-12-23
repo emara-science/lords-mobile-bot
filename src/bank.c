@@ -52,7 +52,12 @@ static int initialized;
 static uint64_t bank_revision;
 static void AddCloudTransaction(const BankEvent *e, const BankRequest *r, const char *type, int sign) {
     CloudBankTransaction *t;
-    if (!e || !r || cloud_transaction_count >= MAX_BANK_TRANSACTIONS || r->amount > (uint64_t)INT64_MAX) return;
+    if (!e || !r || r->amount > (uint64_t)INT64_MAX) return;
+    if (cloud_transaction_count >= MAX_BANK_TRANSACTIONS) {
+        memmove(cloud_transactions, cloud_transactions + 1,
+                (MAX_BANK_TRANSACTIONS - 1) * sizeof(cloud_transactions[0]));
+        cloud_transaction_count = MAX_BANK_TRANSACTIONS - 1;
+    }
     t = &cloud_transactions[cloud_transaction_count++];
     memset(t, 0, sizeof(*t));
     snprintf(t->player, sizeof(t->player), "%s", r->player);
