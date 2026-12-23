@@ -22,12 +22,15 @@
 #define SEAL_SYNC_INTERVAL (12 * 60 * 60)
 #define SEAL_SYNC_RETRY 300
 #define SEAL_SYNC_TIMEOUT 120
-#define SEAL_SYNC_JSON_SIZE 65536
+#define SEAL_SYNC_JSON_SIZE 524288
+#define SEAL_BANK_SYNC_DEBOUNCE 30
 #define SEAL_SYNC_HUNT_LIMIT 500
 
 static time_t next_sync_at;
 static time_t refresh_deadline;
 static int refresh_pending;
+static uint64_t last_bank_revision;
+static time_t next_bank_sync_at;
 
 static int appendf(char *dst, size_t cap, size_t *used, const char *fmt, ...)
 {
@@ -175,11 +178,15 @@ static int send_snapshot(Connection *c)
                      hunts[i].hits, hunts[i].timestamp))
             goto done;
     }
-    if (!appendf(json, SEAL_SYNC_JSON_SIZE, &used, "]}")) goto done;
+    if (!appendf(json, SEAL_SYNC_JSON_SIZE, &used, "]")) goto done;
+    if (!BankAppendCloudJson(json, SEAL_SYNC_JSON_SIZE, &used)) goto done;
+    if (!appendf(json, SEAL_SYNC_JSON_SIZE, &used, "}")) goto done;
 
     ok = post_json(c->bot.cloud_sync_token, json);
-    if (ok)
-        LOGI("[CLOUD] Alliance roster and %u hunt records synchronized.\n", (unsigned)hunt_count);
+    if (ok) {
+        last_bank_revision = BankGetCloudRevision();
+        LOGI("[CLOUD] Roster, %u hunt records and bank ledger synchronized.\n", (unsigned)hunt_count);
+    }
     else
         LOGE("[CLOUD] Sync failed; retry scheduled. Check token and internet connection.\n");
 done:
@@ -193,6 +200,15 @@ void SealCloudSyncTick(Connection *c)
     if (!c || !c->bot.cloud_sync_token[0] || !c->player.name[0] ||
         !c->RoleAlliance.Channel) return;
     now = time(NULL);
+
+    if (!refresh_pending && now >= next_bank_sync_at &&
+        BankGetCloudRevision() != last_bank_revision) {
+        if (c->alliance_member.data_finished && c->alliance_member.count > 0) {
+            if (send_snapshot(c)) next_bank_sync_at = now + SEAL_BANK_SYNC_DEBOUNCE;
+            else next_bank_sync_at = now + SEAL_SYNC_RETRY;
+        }
+        return;
+    }
 
     if (refresh_pending) {
         if (c->alliance_member.data_finished) {
