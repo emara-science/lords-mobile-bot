@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "sealbot/**"
+      - "seal-bank-foundation"
   pull_request:
 
 jobs:
