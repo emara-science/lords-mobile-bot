@@ -120,34 +120,34 @@ export default function App() {
 
   if (!session) return <main className="min-h-screen grid place-items-center p-5">
     <section className="panel w-full max-w-md p-7">
-      <div className="text-center mb-7"><div className="text-emerald-300 font-black tracking-[.35em] text-sm">SEAL</div><h1 className="text-3xl font-black mt-2">ALLIANCE</h1><p className="muted mt-2">إدارة التحالف — البنك والصيد والأعضاء</p></div>
+      <div className="text-center mb-7"><div className="text-gray-700 font-black tracking-[.35em] text-sm">SEAL</div><h1 className="text-3xl font-black mt-2">ALLIANCE</h1><p className="muted mt-2">إدارة التحالف — البنك والصيد والأعضاء</p></div>
       <form onSubmit={submitAuth} className="space-y-3">
         <label className="block text-sm muted">البريد الإلكتروني</label><input className="field" type="email" required value={email} onChange={e=>setEmail(e.target.value)} />
         <label className="block text-sm muted">كلمة المرور</label><input className="field" type="password" minLength={6} required value={password} onChange={e=>setPassword(e.target.value)} />
         <button className="btn w-full mt-2" disabled={busy}>{busy ? "..." : authMode === "login" ? "تسجيل الدخول" : "إنشاء حساب"}</button>
       </form>
       <button className="w-full muted text-sm mt-4" onClick={()=>setAuthMode(authMode==="login"?"signup":"login")}>{authMode==="login"?"ليس لديك حساب؟ أنشئ حسابًا":"لديك حساب؟ سجّل الدخول"}</button>
-      {error && <p className="text-red-300 text-sm mt-4">{error}</p>}{notice && <p className="text-emerald-300 text-sm mt-4">{notice}</p>}
+      {error && <p className="text-red-700 text-sm mt-4">{error}</p>}{notice && <p className="text-gray-700 text-sm mt-4">{notice}</p>}
     </section>
   </main>;
 
   if (!allianceId) return <main className="min-h-screen grid place-items-center p-5">
     <section className="panel w-full max-w-lg p-7">
-      <div className="text-emerald-300 text-xs font-bold tracking-[.3em]">SEAL ALLIANCE</div>
+      <div className="text-gray-700 text-xs font-bold tracking-[.3em]">SEAL ALLIANCE</div>
       <h1 className="text-2xl font-black mt-3">اربط حساب البوت</h1>
-      <p className="muted leading-7 mt-3">شغّل البوت بحساب <b className="text-white">Wise Seal</b> أولًا. بعد أول مزامنة ناجحة، الصق رمز الربط الموجود في إعدادات البوت هنا مرة واحدة.</p>
+      <p className="muted leading-7 mt-3">شغّل البوت بحساب <b className="text-gray-900">Wise Seal</b> أولًا. بعد أول مزامنة ناجحة، الصق رمز الربط الموجود في إعدادات البوت هنا مرة واحدة.</p>
       <form onSubmit={linkBot} className="space-y-3 mt-5">
         <input className="field" type="password" autoComplete="off" placeholder="Bot sync token" value={botToken} onChange={e=>setBotToken(e.target.value)} required />
         <button className="btn w-full" disabled={busy}>{busy?"جاري الربط...":"ربط البوت والتحالف"}</button>
       </form>
-      {error && <p className="text-red-300 text-sm mt-4">{error}</p>}{notice && <p className="text-emerald-300 text-sm mt-4">{notice}</p>}
+      {error && <p className="text-red-700 text-sm mt-4">{error}</p>}{notice && <p className="text-gray-700 text-sm mt-4">{notice}</p>}
       <button onClick={signOut} className="muted text-sm mt-6">تسجيل الخروج</button>
     </section>
   </main>;
 
   return <main className="min-h-screen p-4 md:p-8 max-w-7xl mx-auto">
     <header className="flex flex-wrap items-center justify-between gap-4 mb-7">
-      <div><div className="text-emerald-300 text-xs font-black tracking-[.35em]">SEAL / ALLIANCE CONTROL</div><h1 className="text-3xl md:text-4xl font-black mt-2">{alliance?.alliance_name || "تحالفك"} <span className="text-slate-500 text-lg">#{allianceId}</span></h1><p className="muted mt-2 text-sm">إدارة التحالف من مكان واحد</p></div>
+      <div><div className="text-gray-700 text-xs font-black tracking-[.35em]">SEAL / ALLIANCE CONTROL</div><h1 className="text-3xl md:text-4xl font-black mt-2">{alliance?.alliance_name || "تحالفك"} <span className="text-gray-500 text-lg">#{allianceId}</span></h1><p className="muted mt-2 text-sm">إدارة التحالف من مكان واحد</p></div>
       <div className="flex gap-2"><button className="btn btn-secondary" onClick={()=>void loadDashboard()} disabled={busy}>{busy?"تحديث...":"تحديث الآن"}</button><button className="btn btn-secondary" onClick={signOut}>خروج</button></div>
     </header>
     <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
@@ -159,17 +159,17 @@ export default function App() {
       <div><span className="muted">آخر تحديث للأعضاء: </span>{date(sync?.members_last_synced_at)}</div>
       <div><span className="muted">آخر إرسال لسجل الصيد المتاح: </span>{date(sync?.hunts_last_synced_at)}</div>
       <div><span className="muted">آخر مزامنة للبنك: </span>{date(sync?.bank_last_synced_at)}</div><div><span className="muted">التحديث التالي للأعضاء: </span>{date(sync?.next_sync_at)}</div>
-      <div><span className="muted">الحالة: </span><span className="text-emerald-300">{sync?.last_sync_status || "بانتظار أول مزامنة"}</span></div>
+      <div><span className="muted">الحالة: </span><span className="text-gray-700">{sync?.last_sync_status || "بانتظار أول مزامنة"}</span></div>
     </section>
-    {error && <p className="text-red-300 mb-4">{error}</p>}
+    {error && <p className="text-red-700 mb-4">{error}</p>}
     <nav className="flex gap-2 mb-4">
       <button className={tab==="members"?"btn":"btn btn-secondary"} onClick={()=>setTab("members")}>الأعضاء</button>
       <button className={tab==="hunt"?"btn":"btn btn-secondary"} onClick={()=>setTab("hunt")}>SEAL HUNT</button>
       <button className={tab==="bank"?"btn":"btn btn-secondary"} onClick={()=>setTab("bank")}>SEAL BANK</button>
     </nav>
-    {tab==="members" && <section className="panel overflow-hidden"><div className="p-5 flex justify-between"><h2 className="font-bold text-lg">قائمة أعضاء التحالف</h2><span className="muted text-sm">{members.length} لاعب</span></div><div className="table-wrap"><table><thead><tr><th>الاسم</th><th>الرتبة</th><th>القوة</th><th>القتلات</th><th>الحالة</th><th>آخر ظهور</th></tr></thead><tbody>{members.map(m=><tr key={m.game_name}><td className="font-semibold">{m.game_name}</td><td>{m.rank ?? "—"}</td><td>{number(m.power)}</td><td>{number(m.kills)}</td><td><span className={m.is_active?"text-emerald-300":"text-slate-500"}>{m.is_active?"ضمن التحالف":"غير موجود حاليًا"}</span></td><td>{date(m.last_logout_at)}</td></tr>)}</tbody></table>{!members.length&&<p className="p-6 muted">لم تصل قائمة الأعضاء بعد. تأكد أن البوت متصل باللعبة.</p>}</div></section>}
+    {tab==="members" && <section className="panel overflow-hidden"><div className="p-5 flex justify-between"><h2 className="font-bold text-lg">قائمة أعضاء التحالف</h2><span className="muted text-sm">{members.length} لاعب</span></div><div className="table-wrap"><table><thead><tr><th>الاسم</th><th>الرتبة</th><th>القوة</th><th>القتلات</th><th>الحالة</th><th>آخر ظهور</th></tr></thead><tbody>{members.map(m=><tr key={m.game_name}><td className="font-semibold">{m.game_name}</td><td>{m.rank ?? "—"}</td><td>{number(m.power)}</td><td>{number(m.kills)}</td><td><span className={m.is_active?"text-gray-700":"text-gray-500"}>{m.is_active?"ضمن التحالف":"غير موجود حاليًا"}</span></td><td>{date(m.last_logout_at)}</td></tr>)}</tbody></table>{!members.length&&<p className="p-6 muted">لم تصل قائمة الأعضاء بعد. تأكد أن البوت متصل باللعبة.</p>}</div></section>}
     {tab==="hunt" && <section className="panel overflow-hidden"><div className="p-5"><h2 className="font-bold text-lg">تقارير الصيد</h2><p className="muted text-sm mt-1">آخر 100 تقرير وصل إلى حساب البوت</p></div><div className="table-wrap"><table><thead><tr><th>اللاعب</th><th>الوحش</th><th>المستوى</th><th>الضربات</th><th>التاريخ</th></tr></thead><tbody>{hunts.map(h=><tr key={h.id}><td>{h.player_game_name}</td><td>#{h.monster_id}</td><td>{h.monster_level}</td><td>{number(h.hits)}</td><td>{date(h.reported_at)}</td></tr>)}</tbody></table>{!hunts.length&&<p className="p-6 muted">لا توجد تقارير صيد متزامنة حتى الآن.</p>}</div></section>}
-    {tab==="bank" && <div className="space-y-4"><section className="panel overflow-hidden"><div className="p-5"><h2 className="font-bold text-lg">أرصدة الأعضاء</h2></div><div className="table-wrap"><table><thead><tr><th>العضو</th><th>طعام</th><th>حجر</th><th>خشب</th><th>خام</th><th>ذهب</th></tr></thead><tbody>{bank.map(a=><tr key={a.game_name}><td>{a.game_name}</td><td>{number(a.food)}</td><td>{number(a.stone)}</td><td>{number(a.wood)}</td><td>{number(a.ore)}</td><td>{number(a.gold)}</td></tr>)}</tbody></table>{!bank.length&&<p className="p-6 muted">جداول البنك السحابية جاهزة؛ مزامنة دفتر البنك المحلي من البوت لم تُفعّل بعد.</p>}</div></section><section className="panel overflow-hidden"><div className="p-5"><h2 className="font-bold text-lg">طلبات البنك</h2></div><div className="table-wrap"><table><thead><tr><th>#</th><th>العضو</th><th>النوع</th><th>المورد</th><th>الكمية</th><th>الحالة</th></tr></thead><tbody>{requests.map(r=><tr key={r.id}><td>{r.id}</td><td>{r.game_name}</td><td>{r.request_type}</td><td>{r.resource}</td><td>{number(r.amount)}</td><td>{r.status}</td></tr>)}</tbody></table>{!requests.length&&<p className="p-6 muted">لا توجد طلبات مسجلة في البنك.</p>}</div></section><section className="panel overflow-hidden"><div className="p-5"><h2 className="font-bold text-lg">سجل المعاملات</h2><p className="muted text-sm mt-1">آخر 100 حركة إيداع أو سحب مؤكدة</p></div><div className="table-wrap"><table><thead><tr><th>العضو</th><th>العملية</th><th>المورد</th><th>الكمية (+ / -)</th><th>التاريخ</th></tr></thead><tbody>{transactions.map(t=><tr key={t.id}><td>{t.game_name}</td><td>{t.transaction_type==="deposit"?"إيداع":"سحب"}</td><td>{t.resource}</td><td>{number(t.amount_delta)}</td><td>{date(t.created_at)}</td></tr>)}</tbody></table>{!transactions.length&&<p className="p-6 muted">لا توجد معاملات مؤكدة حتى الآن.</p>}</div></section></div>}
+    {tab==="bank" && <div className="space-y-4"><section className="panel overflow-hidden"><div className="p-5"><h2 className="font-bold text-lg">أرصدة الأعضاء</h2></div><div className="table-wrap"><table><thead><tr><th>العضو</th><th>طعام</th><th>حجر</th><th>خشب</th><th>خام</th><th>ذهب</th></tr></thead><tbody>{bank.map(a=><tr key={a.game_name}><td>{a.game_name}</td><td>{number(a.food)}</td><td>{number(a.stone)}</td><td>{number(a.wood)}</td><td>{number(a.ore)}</td><td>{number(a.gold)}</td></tr>)}</tbody></table>{!bank.length&&<p className="p-6 muted">لا توجد أرصدة بنكية متزامنة حتى الآن.</p>}</div></section><section className="panel overflow-hidden"><div className="p-5"><h2 className="font-bold text-lg">طلبات البنك</h2></div><div className="table-wrap"><table><thead><tr><th>#</th><th>العضو</th><th>النوع</th><th>المورد</th><th>الكمية</th><th>الحالة</th></tr></thead><tbody>{requests.map(r=><tr key={r.id}><td>{r.id}</td><td>{r.game_name}</td><td>{r.request_type}</td><td>{r.resource}</td><td>{number(r.amount)}</td><td>{r.status}</td></tr>)}</tbody></table>{!requests.length&&<p className="p-6 muted">لا توجد طلبات مسجلة في البنك.</p>}</div></section><section className="panel overflow-hidden"><div className="p-5"><h2 className="font-bold text-lg">سجل المعاملات</h2><p className="muted text-sm mt-1">آخر 100 حركة إيداع أو سحب مؤكدة</p></div><div className="table-wrap"><table><thead><tr><th>العضو</th><th>العملية</th><th>المورد</th><th>الكمية (+ / -)</th><th>التاريخ</th></tr></thead><tbody>{transactions.map(t=><tr key={t.id}><td>{t.game_name}</td><td>{t.transaction_type==="deposit"?"إيداع":"سحب"}</td><td>{t.resource}</td><td>{number(t.amount_delta)}</td><td>{date(t.created_at)}</td></tr>)}</tbody></table>{!transactions.length&&<p className="p-6 muted">لا توجد معاملات مؤكدة حتى الآن.</p>}</div></section></div>}
     <footer className="muted text-xs text-center mt-8">تُرفع تغييرات دفتر البنك تلقائيًا بعد تسجيلها محليًا، وتُحدّث بيانات الأعضاء دوريًا ما دام البوت متصلًا.</footer>
   </main>;
 }
