@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root{font-family:Inter,"Segoe UI",Tahoma,Arial,sans-serif;color:#e8edf5;background:#0c1118;font-synthesis:none;text-rendering:optimizeLegibility}
+*{box-sizing:border-box}
+body{margin:0;min-width:320px;min-height:100vh;background:radial-gradient(circle at 80% -10%,#20334a 0,transparent 34%),#0c1118}
+button,input{font:inherit}
+button{cursor:pointer}
+.panel{background:rgba(20,28,39,.92);border:1px solid #2a3646;border-radius:18px}
+.muted{color:#91a0b4}
+.field{width:100%;border:1px solid #344255;background:#0e1621;color:#f4f7fb;border-radius:12px;padding:12px 14px;outline:none}
+.field:focus{border-color:#66b4a1;box-shadow:0 0 0 3px #66b4a122}
+.btn{border:0;border-radius:12px;padding:11px 16px;font-weight:700;background:#64b49f;color:#071610}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn-secondary{background:#263648;color:#e8edf5;border:1px solid #3a4a5e}
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{padding:13px 15px;text-align:right;border-bottom:1px solid #263242}
+th{font-size:12px;color:#9cacc0;font-weight:700}
+td{font-size:14px}
