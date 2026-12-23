@@ -51,7 +51,7 @@ static int PlayerNameEqual(const char *a, const char *b) {
         if(tolower((unsigned char)*a) != tolower((unsigned char)*b)) return 0;
         a++; b++;
     }
-    return *a == '\\0' && *b == '\\0';
+    return *a == '\0' && *b == '\0';
 }
 static const char *ResourceName(unsigned r) {
     static const char *n[]={"food","stone","wood","ore","gold"};
