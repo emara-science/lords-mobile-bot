@@ -19,5 +19,7 @@ typedef struct {
     char player_name[14];
 } CloudHuntReport;
 size_t BankGetCloudHunts(CloudHuntReport *out, size_t capacity);
+uint64_t BankGetCloudRevision(void);
+int BankAppendCloudJson(char *dst, size_t capacity, size_t *used);
 
 #endif
