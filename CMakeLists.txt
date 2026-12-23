@@ -13,6 +13,7 @@ add_executable(client
     src/des.c
     src/map_point.c
     src/command.c
+    src/bank.c
     src/config.c
 )
 
