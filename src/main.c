@@ -290,6 +290,12 @@ void ProcessConnection(Connection *c)
 						printf("[MAIL] [%s]: %s\n", c->mail.sender_name, c->mail.content);
 					}
 					break;
+				case _MSG_RESP_RESHELPREPORTINFO:
+					RecvResourceHelpReportInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
+					break;
+				case _MSG_RESP_MONSTERREPORTINFO:
+					RecvMonsterReportInfo(c, s->buffer + s->parse_pos + 4, s->packet_size - 4);
+					break;
 				case _MSG_RESP_ALLYPOINT: 
 					RecvAllyPoint(c, s->buffer + s->parse_pos + 4);
 					break;
